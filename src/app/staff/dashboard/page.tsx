@@ -50,7 +50,13 @@ export default function StaffDashboard() {
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/staff/login');
-  }, [status, router]);
+    // GYM accounts have their own dashboard
+    if (status === 'authenticated' && (session?.user as { loginType?: string } | undefined)?.loginType === 'gym') {
+      router.push('/gym/dashboard');
+    }
+  }, [status, session, router]);
+
+  const loginPath = '/staff/login';
 
   const fetchScreenings = () => {
     fetch('/api/screening')
@@ -327,7 +333,7 @@ export default function StaffDashboard() {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#16a34a' }}>Admin</span>
-            <button className="btn btn-back" style={{ padding: '8px 16px', fontSize: 12 }} onClick={() => signOut({ callbackUrl: '/staff/login' })}>Logout</button>
+            <button className="btn btn-back" style={{ padding: '8px 16px', fontSize: 12 }} onClick={() => signOut({ callbackUrl: loginPath })}>Logout</button>
           </div>
         </div>
 

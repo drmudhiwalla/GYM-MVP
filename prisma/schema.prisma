@@ -63,3 +63,13 @@ model Screening {
 
   @@map("screenings")
 }
+
+model Gym {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("gyms")
+}

@@ -93,7 +93,7 @@ export default function HomePage() {
     <div style={{ width: '100vw', minHeight: '100vh', position: 'relative' }}>
       <button
         className="staff-login-btn"
-        onClick={() => router.push('/staff/login')}
+        onClick={() => router.push('/gym/login')}
         style={{
           position: 'fixed', top: 20, right: 20, zIndex: 20,
           background: '#fff', border: '1px solid #e2e8f0', borderRadius: 50,
@@ -104,7 +104,7 @@ export default function HomePage() {
         onMouseOver={(e) => { e.currentTarget.style.background = '#35AEF4'; e.currentTarget.style.color = '#fff'; }}
         onMouseOut={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#35AEF4'; }}
       >
-        🔐 Staff Login
+        🔐 GYM Login
       </button>
 
       <div className="form-wrapper">

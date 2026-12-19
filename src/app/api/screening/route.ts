@@ -79,7 +79,8 @@ export async function DELETE(request: Request) {
 export async function GET() {
   try {
     const session = await auth();
-    if (!session || (session.user as { role?: string })?.role !== 'admin') {
+    const role = (session?.user as { role?: string } | undefined)?.role;
+    if (!session || (role !== 'admin' && role !== 'gym')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

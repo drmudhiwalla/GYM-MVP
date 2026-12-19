@@ -1,7 +1,31 @@
 const { PrismaClient } = require('@prisma/client');
+const { randomBytes, scryptSync } = require('crypto');
 const prisma = new PrismaClient();
 
+function hashPassword(password) {
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 64);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+const SEED_GYMS = [
+  { name: 'Demo Gym', email: 'gym@gmail.com', password: 'Gym@12345' },
+  { name: 'FitZone Gym', email: 'fitzone@gmail.com.', password: 'Fitzone@12345' },
+];
+
+async function seedGyms() {
+  for (const g of SEED_GYMS) {
+    await prisma.gym.upsert({
+      where: { email: g.email },
+      update: {},
+      create: { name: g.name, email: g.email, passwordHash: hashPassword(g.password) },
+    });
+  }
+  console.log('Seeded gym logins: ' + SEED_GYMS.map((g) => g.email).join(', '));
+}
+
 async function main() {
+  await seedGyms();
   const count = await prisma.screening.count();
   if (count > 0) {
     console.log(`Seed skipped: ${count} records already exist`);
