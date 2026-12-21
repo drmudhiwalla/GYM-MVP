@@ -4,6 +4,7 @@ import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useMemo } from 'react';
 import Footer from '@/components/Footer';
+import { ROLE_LABEL } from '@/lib/roles';
 import CombinedPDFReport from '@/components/CombinedPDFReport';
 import { classifyBP, classifyBMI, calculateBRI } from '@/lib/classification';
 import { Category } from '@/lib/types';
@@ -51,7 +52,7 @@ export default function StaffDashboard() {
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/staff/login');
     // GYM accounts have their own dashboard
-    if (status === 'authenticated' && (session?.user as { loginType?: string } | undefined)?.loginType === 'gym') {
+    if (status === 'authenticated' && session?.user?.role === 'gym') {
       router.push('/gym/dashboard');
     }
   }, [status, session, router]);
@@ -332,7 +333,7 @@ export default function StaffDashboard() {
             <p style={{ fontSize: 13, color: '#64748b' }}>Welcome, {session.user?.name}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#16a34a' }}>Admin</span>
+            <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#16a34a' }}>{session.user?.role ? ROLE_LABEL[session.user.role] : 'Staff'}</span>
             <button className="btn btn-back" style={{ padding: '8px 16px', fontSize: 12 }} onClick={() => signOut({ callbackUrl: loginPath })}>Logout</button>
           </div>
         </div>

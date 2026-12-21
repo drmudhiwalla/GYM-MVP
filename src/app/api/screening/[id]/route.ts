@@ -1,8 +1,33 @@
 import { NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
-import { auth } from '@/auth';
+import { getDb } from '@/lib/db';
+import { currentRole, requireRole } from '@/lib/authz';
+import { Role } from '@/lib/roles';
 
-const prisma = new PrismaClient();
+const MEASUREMENT_FIELDS = [
+  'bpSystolic', 'bpDiastolic', 'bpCategory',
+  'heightCm', 'weightKg', 'bmiValue', 'bmiCategory',
+  'waistCm', 'briValue', 'briCategory',
+];
+
+// Part 2 (participant self-assessment via the link): sleep, stress, history, smoking, result
+const PART2_FIELDS = [
+  'sleepScore', 'sleepCategory',
+  'stressScore', 'stressCategory',
+  'familyHistory', 'medicalHistory',
+  'smokingCurrent', 'smokingPast', 'smokingCategory',
+  'finalCategory', 'status',
+];
+
+const STAFF_ONLY_FIELDS = ['name', 'age', 'gender', 'whatsappNumber', 'workingStatus', 'status'];
+
+/** Which fields each caller may write. Anonymous callers (participants) only get Part 2 fields. */
+function allowedFields(role: Role | null): string[] {
+  if (role === 'admin' || role === 'staff') {
+    return [...MEASUREMENT_FIELDS, ...PART2_FIELDS, ...STAFF_ONLY_FIELDS];
+  }
+  if (role === 'gym') return MEASUREMENT_FIELDS; // gyms only save measurements
+  return PART2_FIELDS;
+}
 
 // GET /api/screening/[id] - Get single screening (public for Part 2 flow)
 export async function GET(
@@ -11,10 +36,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const { Screening } = await getDb();
 
-    const screening = await prisma.screening.findFirst({
-      where: { screeningId: id },
-    });
+    const screening = await Screening.findOne({ where: { screeningId: id } });
 
     if (!screening) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
@@ -27,28 +51,24 @@ export async function GET(
   }
 }
 
-// DELETE /api/screening/[id] - Delete screening (admin only)
+// DELETE /api/screening/[id] - Delete screening (admin, staff)
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session || (session.user as { role?: string })?.role !== 'admin') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const guard = await requireRole('admin', 'staff');
+    if (!guard.ok) return guard.response;
 
     const { id } = await params;
+    const { Screening } = await getDb();
 
-    const existing = await prisma.screening.findFirst({
-      where: { screeningId: id },
-    });
-
+    const existing = await Screening.findOne({ where: { screeningId: id } });
     if (!existing) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
     }
 
-    await prisma.screening.delete({ where: { id: existing.id } });
+    await existing.destroy();
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -57,7 +77,10 @@ export async function DELETE(
   }
 }
 
-// PATCH /api/screening/[id] - Update screening (admin or Part 2 flow)
+// PATCH /api/screening/[id] - Update screening
+//   admin/staff: measurements, results, details, status
+//   gym:         measurements only
+//   anonymous:   Part 2 fields only (participant link), and only COMPLETED as a status
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -65,21 +88,31 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
+    const role = await currentRole();
+    const allowed = allowedFields(role);
 
-    const existing = await prisma.screening.findFirst({
-      where: { screeningId: id },
-    });
+    const updates: Record<string, unknown> = {};
+    for (const key of allowed) {
+      if (key in body) updates[key] = body[key];
+    }
 
+    if (role === null && updates.status !== undefined && updates.status !== 'COMPLETED') {
+      delete updates.status;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: 'No updatable fields provided' }, { status: 400 });
+    }
+
+    const { Screening } = await getDb();
+    const existing = await Screening.findOne({ where: { screeningId: id } });
     if (!existing) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
     }
 
-    const screening = await prisma.screening.update({
-      where: { id: existing.id },
-      data: body,
-    });
+    await existing.update(updates);
 
-    return NextResponse.json({ success: true, data: screening });
+    return NextResponse.json({ success: true, data: existing });
   } catch (error) {
     console.error('PATCH /api/screening/[id] error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

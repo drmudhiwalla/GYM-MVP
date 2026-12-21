@@ -1,103 +1,62 @@
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
-import { PrismaClient } from '@prisma/client';
-import { hashPassword, verifyPassword } from '@/lib/password';
+import { getDb } from '@/lib/db';
+import { verifyPassword } from '@/lib/password';
+import { GYM_PORTAL_ROLES, isRole, Role, STAFF_PORTAL_ROLES } from '@/lib/roles';
+import { authConfig } from './auth.config';
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@drmudhiwalla.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin987';
+/** Looks the user up in MySQL and checks password, active flag and that the role may use this portal. */
+async function authenticate(
+  credentials: Partial<Record<'email' | 'password', unknown>>,
+  allowedRoles: readonly Role[]
+) {
+  if (!credentials?.email || !credentials?.password) return null;
 
-const prisma = new PrismaClient();
+  try {
+    const { User } = await getDb();
+    const user = await User.findOne({
+      where: { email: String(credentials.email).trim().toLowerCase() },
+    });
+    if (!user) return null;
 
-// Seed GYM accounts. Set GYM_SEED_EMAIL + GYM_SEED_PASSWORD in production to use your
-// own account instead of the demo ones.
-function seedGymAccounts() {
-  const email = process.env.GYM_SEED_EMAIL;
-  const password = process.env.GYM_SEED_PASSWORD;
-  if (email && password) {
-    return [{ name: process.env.GYM_SEED_NAME || 'Gym', email, password }];
+    const role = user.get('role');
+    if (!user.get('isActive') || !isRole(role) || !allowedRoles.includes(role)) return null;
+    if (!verifyPassword(String(credentials.password), user.get('passwordHash') as string)) return null;
+
+    await user.update({ lastLoginAt: new Date() });
+    return {
+      id: user.get('id') as string,
+      name: user.get('name') as string,
+      email: user.get('email') as string,
+      role,
+    };
+  } catch (error) {
+    console.error('[auth] database error:', error);
+    return null;
   }
-  return [
-    { name: 'Demo Gym', email: 'gym@demo.com', password: 'Gym@12345' },
-    { name: 'FitZone Gym', email: 'fitzone@demo.com', password: 'Fitzone@12345' },
-  ];
 }
 
-// The deployed database may not have been seeded; create the GYM accounts on first use.
-async function ensureGymAccounts() {
-  if ((await prisma.gym.count()) === 0) {
-    for (const g of seedGymAccounts()) {
-      await prisma.gym.create({
-        data: { name: g.name, email: g.email.trim().toLowerCase(), passwordHash: hashPassword(g.password) },
-      });
-    }
-  }
-}
+const credentialFields = {
+  email: { label: 'Email', type: 'email' },
+  password: { label: 'Password', type: 'password' },
+} as const;
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  trustHost: true,
+  ...authConfig,
   providers: [
-    // Hidden staff login (/staff/login)
+    // Staff portal (/staff/login): admin + staff roles
     Credentials({
       id: 'credentials',
       name: 'Staff Login',
-      credentials: {
-        email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', type: 'password' },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
-        if (credentials.email === ADMIN_EMAIL && credentials.password === ADMIN_PASSWORD) {
-          return { id: '1', name: 'Admin', email: ADMIN_EMAIL, loginType: 'staff' };
-        }
-        return null;
-      },
+      credentials: credentialFields,
+      authorize: (credentials) => authenticate(credentials, STAFF_PORTAL_ROLES),
     }),
-    // Public GYM login (/gym/login) - accounts stored in the Gym table
+    // GYM portal (/gym/login): gym role
     Credentials({
       id: 'gym-credentials',
       name: 'GYM Login',
-      credentials: {
-        email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', type: 'password' },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
-        try {
-          await ensureGymAccounts();
-          const gym = await prisma.gym.findUnique({
-            where: { email: String(credentials.email).trim().toLowerCase() },
-          });
-          if (!gym || !verifyPassword(String(credentials.password), gym.passwordHash)) return null;
-          return { id: gym.id, name: gym.name, email: gym.email, loginType: 'gym' };
-        } catch (error) {
-          // Most likely the `gyms` table is missing: run `npx prisma db push` on the server
-          console.error('[gym-login] database error:', error);
-          return null;
-        }
-      },
+      credentials: credentialFields,
+      authorize: (credentials) => authenticate(credentials, GYM_PORTAL_ROLES),
     }),
   ],
-  callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        // Staff = full admin; GYM = limited role (read screenings + save measurements only)
-        const loginType = (user as { loginType?: string }).loginType || 'staff';
-        token.loginType = loginType;
-        token.role = loginType === 'gym' ? 'gym' : 'admin';
-      }
-      return token;
-    },
-    async session({ session, token }) {
-      if (session.user) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (session.user as any).role = token.role;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (session.user as any).loginType = token.loginType;
-      }
-      return session;
-    },
-  },
-  pages: {
-    signIn: '/staff/login',
-  },
 });

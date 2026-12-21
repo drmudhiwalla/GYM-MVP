@@ -46,13 +46,13 @@ export default function GymDashboard() {
   const [waist, setWaist] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const loginType = (session?.user as { loginType?: string } | undefined)?.loginType;
+  const role = session?.user?.role;
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/gym/login');
     // Staff accounts use the staff dashboard
-    if (status === 'authenticated' && loginType !== 'gym') router.push('/staff/dashboard');
-  }, [status, loginType, router]);
+    if (status === 'authenticated' && role !== 'gym') router.push('/staff/dashboard');
+  }, [status, role, router]);
 
   const fetchMembers = () => {
     fetch('/api/screening')
@@ -137,7 +137,7 @@ export default function GymDashboard() {
     setSaving(false);
   };
 
-  if (status === 'loading' || status === 'unauthenticated' || (status === 'authenticated' && loginType !== 'gym')) {
+  if (status === 'loading' || status === 'unauthenticated' || (status === 'authenticated' && role !== 'gym')) {
     return (
       <div className="form-wrapper">
         <div className="form-container" style={{ textAlign: 'center', padding: 60 }}>

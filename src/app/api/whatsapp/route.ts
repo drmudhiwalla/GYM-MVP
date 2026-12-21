@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { sendWhatsAppTemplate, getWhatsAppLink } from '@/lib/whatsapp';
+import { requireRole } from '@/lib/authz';
 
 export async function POST(request: Request) {
+  // WhatsApp automation is for admin/staff only (not for gym accounts)
+  const guard = await requireRole('admin', 'staff');
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await request.json();
     const { to, templateName, variables, fallbackMessage } = body;

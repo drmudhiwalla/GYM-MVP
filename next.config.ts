@@ -13,6 +13,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Keep the MySQL driver/ORM out of the bundle (Node-only packages)
+  serverExternalPackages: ['sequelize', 'mysql2'],
   async headers() {
     return [
       {
