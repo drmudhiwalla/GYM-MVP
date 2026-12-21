@@ -334,7 +334,16 @@ export default function StaffDashboard() {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#16a34a' }}>{session.user?.role ? ROLE_LABEL[session.user.role] : 'Staff'}</span>
-            <button className="btn btn-back" style={{ padding: '8px 16px', fontSize: 12 }} onClick={() => signOut({ callbackUrl: loginPath })}>Logout</button>
+            <button
+              className="btn btn-back"
+              style={{ padding: '8px 16px', fontSize: 12 }}
+              onClick={async () => {
+                await signOut({ redirect: false });
+                router.replace(loginPath);
+              }}
+            >
+              Logout
+            </button>
           </div>
         </div>
 

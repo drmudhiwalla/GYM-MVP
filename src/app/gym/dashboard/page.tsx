@@ -172,7 +172,16 @@ export default function GymDashboard() {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 600, background: '#dbeafe', color: '#2563eb' }}>GYM</span>
-            <button className="btn btn-back" style={{ padding: '8px 16px', fontSize: 14 }} onClick={() => signOut({ callbackUrl: '/gym/login' })}>Logout</button>
+            <button
+              className="btn btn-back"
+              style={{ padding: '8px 16px', fontSize: 14 }}
+              onClick={async () => {
+                await signOut({ redirect: false });
+                router.replace('/gym/login');
+              }}
+            >
+              Logout
+            </button>
           </div>
         </div>
 

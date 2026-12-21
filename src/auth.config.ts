@@ -26,10 +26,22 @@ export const authConfig = {
       return session;
     },
     /** Route protection, run by proxy.ts */
-    authorized({ auth, request: { nextUrl } }) {
+    authorized({ auth, request }) {
+      const { nextUrl } = request;
       const path = nextUrl.pathname;
       const role = auth?.user?.role;
-      const go = (to: string) => Response.redirect(new URL(to, nextUrl));
+
+      // Prefer the browser-facing Host / X-Forwarded-Host so a localhost NEXTAUTH_URL
+      // or container hostname never leaks into proxy redirects in production.
+      const fwdHost = request.headers.get('x-forwarded-host')?.split(',')[0].trim();
+      const rawHost = fwdHost || request.headers.get('host')?.trim() || '';
+      const validHost = /^[a-z0-9.-]+(:\d+)?$/i.test(rawHost) && !rawHost.startsWith('0.0.0.0');
+      const proto =
+        request.headers.get('x-forwarded-proto')?.split(',')[0].trim() ||
+        nextUrl.protocol.replace(/:$/, '') ||
+        'http';
+      const origin = validHost ? `${proto}://${rawHost}` : nextUrl.origin;
+      const go = (to: string) => Response.redirect(new URL(to, origin));
 
       const isStaffLogin = path === '/staff/login';
       const isGymLogin = path === '/gym/login';

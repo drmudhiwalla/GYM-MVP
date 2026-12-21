@@ -7,9 +7,6 @@ import Logo from "@/components/Logo";
 export const metadata: Metadata = {
   title: "DrMudhiwalla - Gym Health Screening",
   description: "Preventive health screening for gym members",
-  icons: {
-    icon: '/logo.png',
-  },
 };
 
 export const viewport: Viewport = {
