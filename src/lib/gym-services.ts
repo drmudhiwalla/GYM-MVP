@@ -31,6 +31,14 @@ export interface ParameterPlan {
   precautions: string[];
 }
 
+export function hasBodyMeasurements(s: MeasurementInput): boolean {
+  return !!(s.bmiCategory && s.briCategory);
+}
+
+export function needsBp(s: MeasurementInput): boolean {
+  return hasBodyMeasurements(s) && !s.bpCategory;
+}
+
 export function hasMeasurements(s: MeasurementInput): boolean {
   return !!(s.bpCategory && s.bmiCategory && s.briCategory);
 }

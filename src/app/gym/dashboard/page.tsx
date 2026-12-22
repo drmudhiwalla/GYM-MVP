@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Footer from '@/components/Footer';
 import { classifyBP, classifyBMI, calculateBRI } from '@/lib/classification';
 import { Category } from '@/lib/types';
-import { hasMeasurements, getBpPlan, getBmiPlan, getBriPlan, getAllPlans, ParameterPlan } from '@/lib/gym-services';
+import { hasMeasurements, hasBodyMeasurements, needsBp, getBpPlan, getBmiPlan, getBriPlan, getAllPlans, ParameterPlan } from '@/lib/gym-services';
 
 interface Member {
   id: string;
@@ -15,6 +15,7 @@ interface Member {
   age: number;
   gender: string;
   whatsappNumber: string;
+  status?: string;
   bpSystolic: number | null;
   bpDiastolic: number | null;
   bpCategory: Category | null;
@@ -38,6 +39,7 @@ export default function GymDashboard() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [measure, setMeasure] = useState<Member | null>(null);
+  const [measureMode, setMeasureMode] = useState<'body' | 'bp'>('body');
   const [plan, setPlan] = useState<Member | null>(null);
   const [bpSys, setBpSys] = useState('');
   const [bpDia, setBpDia] = useState('');
@@ -45,6 +47,7 @@ export default function GymDashboard() {
   const [weight, setWeight] = useState('');
   const [waist, setWaist] = useState('');
   const [saving, setSaving] = useState(false);
+  const [resending, setResending] = useState<string | null>(null);
 
   const role = session?.user?.role;
 
@@ -79,8 +82,9 @@ export default function GymDashboard() {
     });
   }, [members, search, filter]);
 
-  const openMeasure = (m: Member) => {
+  const openMeasure = (m: Member, mode: 'body' | 'bp' = 'body') => {
     setMeasure(m);
+    setMeasureMode(mode);
     setBpSys(m.bpSystolic?.toString() || '');
     setBpDia(m.bpDiastolic?.toString() || '');
     setHeight(m.heightCm?.toString() || '');
@@ -88,49 +92,137 @@ export default function GymDashboard() {
     setWaist(m.waistCm?.toString() || '');
   };
 
+  const sendPart2WhatsApp = async (m: Pick<Member, 'name' | 'screeningId' | 'whatsappNumber'>) => {
+    const part2Link = `${window.location.origin}/screening/${m.screeningId}`;
+    const fallbackMessage = `Hi ${m.name}! Your gym health screening (ID: ${m.screeningId}) is ready for Part 2. Please complete the remaining assessments (Sleep, Stress & Medical History) here: ${part2Link}`;
+
+    const waRes = await fetch('/api/whatsapp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: m.whatsappNumber,
+        templateName: 'gymmvp',
+        variables: [m.name, m.screeningId, part2Link],
+        fallbackMessage,
+      }),
+    });
+
+    if (!waRes.ok) {
+      throw new Error('WhatsApp request failed');
+    }
+
+    const data = await waRes.json();
+    if (data.method === 'link') {
+      try {
+        await navigator.clipboard.writeText(data.link);
+        alert('Saved! WhatsApp link copied to clipboard — paste it in WhatsApp to send.');
+      } catch {
+        window.open(data.link, '_blank', 'noopener,noreferrer');
+      }
+      return;
+    }
+    alert(`Saved! Questionnaire link sent to ${m.whatsappNumber} on WhatsApp.`);
+  };
+
+  const handleResendLink = async (m: Member) => {
+    setResending(m.screeningId);
+    try {
+      await sendPart2WhatsApp(m);
+    } catch {
+      alert('Failed to send WhatsApp link. Please try again.');
+    }
+    setResending(null);
+  };
+
   const handleSave = async () => {
     if (!measure) return;
-    const sys = parseInt(bpSys);
-    const dia = parseInt(bpDia);
     const h = parseFloat(height);
     const w = parseFloat(weight);
     const wc = parseFloat(waist);
+    const hasSys = bpSys.trim() !== '';
+    const hasDia = bpDia.trim() !== '';
 
-    if (!sys || !dia || !h || !w || !wc) {
-      alert('Please fill all fields');
+    if (!h || !w || !wc) {
+      alert('Please fill Height, Weight, and Waist Circumference.');
+      return;
+    }
+
+    if (hasSys !== hasDia) {
+      alert('Please enter both BP Systolic and Diastolic, or leave both empty to add BP later.');
+      return;
+    }
+
+    const sys = hasSys ? parseInt(bpSys) : null;
+    const dia = hasDia ? parseInt(bpDia) : null;
+    if ((hasSys && (!sys || sys <= 0)) || (hasDia && (!dia || dia <= 0))) {
+      alert('Please enter valid Blood Pressure values.');
       return;
     }
 
     setSaving(true);
     const bmi = classifyBMI(h, w);
     const bri = calculateBRI(wc, h);
+    const bpCat = sys && dia ? classifyBP(sys, dia) : null;
+    const shouldSendLink = !measure.status || measure.status === 'REGISTERED';
+
+    const payload: Record<string, unknown> = {
+      heightCm: h,
+      weightKg: w,
+      bmiValue: bmi.value,
+      bmiCategory: bmi.category,
+      waistCm: wc,
+      briValue: bri.value,
+      briCategory: bri.category,
+    };
+
+    if (sys && dia && bpCat) {
+      payload.bpSystolic = sys;
+      payload.bpDiastolic = dia;
+      payload.bpCategory = bpCat;
+    }
+
+    if (shouldSendLink) {
+      payload.status = 'LINK_SENT';
+    }
 
     try {
-      // Measurements only: no status change, no WhatsApp link
       const res = await fetch(`/api/screening/${measure.screeningId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          bpSystolic: sys,
-          bpDiastolic: dia,
-          bpCategory: classifyBP(sys, dia),
-          heightCm: h,
-          weightKg: w,
-          bmiValue: bmi.value,
-          bmiCategory: bmi.category,
-          waistCm: wc,
-          briValue: bri.value,
-          briCategory: bri.category,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error('save failed');
+      const result = await res.json();
+      const updated = result.data as Member | undefined;
 
-      const saved = { ...measure, bpSystolic: sys, bpDiastolic: dia, bpCategory: classifyBP(sys, dia),
-        heightCm: h, weightKg: w, bmiValue: bmi.value, bmiCategory: bmi.category,
-        waistCm: wc, briValue: bri.value, briCategory: bri.category };
+      if (shouldSendLink) {
+        try {
+          await sendPart2WhatsApp(measure);
+        } catch {
+          alert('Measurements saved, but could not send the WhatsApp link. You can tap "Resend" to try again.');
+        }
+      }
+
+      const saved: Member = {
+        ...measure,
+        status: updated?.status ?? (shouldSendLink ? 'LINK_SENT' : measure.status),
+        bpSystolic: sys ?? measure.bpSystolic,
+        bpDiastolic: dia ?? measure.bpDiastolic,
+        bpCategory: bpCat ?? measure.bpCategory,
+        heightCm: h,
+        weightKg: w,
+        bmiValue: bmi.value,
+        bmiCategory: bmi.category,
+        waistCm: wc,
+        briValue: bri.value,
+        briCategory: bri.category,
+      };
       setMeasure(null);
       fetchMembers();
-      setPlan(saved); // show the recommended services right away
+      // Only show suggested services once all measurements (including BP) are recorded
+      if (hasMeasurements(saved)) {
+        setPlan(saved);
+      }
     } catch {
       alert('Error saving measurements');
     }
@@ -231,6 +323,9 @@ export default function GymDashboard() {
             <tbody>
               {filtered.map((m) => {
                 const measured = hasMeasurements(m);
+                const bodyDone = hasBodyMeasurements(m);
+                const bpWaiting = needsBp(m);
+                const canResend = bodyDone && m.status !== 'COMPLETED';
                 const cells: { value: string | null; cat: Category | null; plan: ParameterPlan | null }[] = [
                   { value: m.bpSystolic && m.bpDiastolic ? `${m.bpSystolic}/${m.bpDiastolic}` : null, cat: m.bpCategory, plan: getBpPlan(m) },
                   { value: m.bmiValue !== null ? String(m.bmiValue) : null, cat: m.bmiCategory, plan: getBmiPlan(m) },
@@ -253,25 +348,39 @@ export default function GymDashboard() {
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
                             <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>{c.value}</span>
                             <span className={`param-badge ${c.cat}`} style={{ fontSize: 11, padding: '2px 8px' }}>{c.cat}</span>
-                            {c.plan && (
+                            {measured && c.plan && (
                               <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 12, background: '#eff6ff', color: '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap' }}>
                                 {c.plan.icon} {c.plan.short}
                               </span>
                             )}
                           </div>
+                        ) : i === 0 && bpWaiting ? (
+                          <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, background: '#fef9c3', color: '#a16207', fontWeight: 600, whiteSpace: 'nowrap' }}>BP Pending</span>
                         ) : (
                           <span style={{ fontSize: 11, color: '#cbd5e1' }}>—</span>
                         )}
                       </td>
                     ))}
                     <td style={{ padding: '16px 8px', textAlign: 'center' }}>
-                      <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap' }}>
-                        <button onClick={() => openMeasure(m)} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 11, fontWeight: 600, background: '#35AEF4', color: '#fff', border: 'none', cursor: 'pointer' }}>
-                          {measured ? 'Edit' : 'Measure'}
+                      <div style={{ display: 'flex', gap: 4, justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <button
+                          onClick={() => openMeasure(m, bpWaiting ? 'bp' : 'body')}
+                          style={{ padding: '8px 14px', borderRadius: 8, fontSize: 11, fontWeight: 600, background: '#35AEF4', color: '#fff', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                        >
+                          {measured ? 'Edit' : bpWaiting ? 'Add BP' : 'Measure'}
                         </button>
                         {measured && (
-                          <button onClick={() => setPlan(m)} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 11, fontWeight: 600, background: '#8b5cf6', color: '#fff', border: 'none', cursor: 'pointer' }}>
+                          <button onClick={() => setPlan(m)} style={{ padding: '8px 14px', borderRadius: 8, fontSize: 11, fontWeight: 600, background: '#8b5cf6', color: '#fff', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                             Services
+                          </button>
+                        )}
+                        {canResend && (
+                          <button
+                            onClick={() => handleResendLink(m)}
+                            disabled={resending === m.screeningId}
+                            style={{ padding: '8px 12px', borderRadius: 8, fontSize: 11, fontWeight: 600, background: '#25D366', color: '#fff', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', opacity: resending === m.screeningId ? 0.6 : 1 }}
+                          >
+                            {resending === m.screeningId ? '...' : 'Resend'}
                           </button>
                         )}
                       </div>
@@ -290,6 +399,9 @@ export default function GymDashboard() {
         <div className="dash-card-list mobile-only">
           {filtered.map((m) => {
             const measured = hasMeasurements(m);
+            const bodyDone = hasBodyMeasurements(m);
+            const bpWaiting = needsBp(m);
+            const canResend = bodyDone && m.status !== 'COMPLETED';
             const metrics: { name: string; value: string | null; cat: Category | null; plan: ParameterPlan | null }[] = [
               { name: 'BP', value: m.bpSystolic && m.bpDiastolic ? `${m.bpSystolic}/${m.bpDiastolic}` : null, cat: m.bpCategory, plan: getBpPlan(m) },
               { name: 'BMI', value: m.bmiValue !== null ? String(m.bmiValue) : null, cat: m.bmiCategory, plan: getBmiPlan(m) },
@@ -307,14 +419,14 @@ export default function GymDashboard() {
                   </div>
                   <span style={{
                     fontSize: 10, padding: '3px 9px', borderRadius: 12, fontWeight: 600, flexShrink: 0,
-                    background: measured ? '#dcfce7' : '#fef9c3',
-                    color: measured ? '#16a34a' : '#ca8a04',
+                    background: measured ? '#dcfce7' : bpWaiting ? '#e0f2fe' : '#fef9c3',
+                    color: measured ? '#16a34a' : bpWaiting ? '#0369a1' : '#ca8a04',
                   }}>
-                    {measured ? 'Measured' : 'Pending'}
+                    {measured ? 'Measured' : bpWaiting ? 'BP Pending' : 'Pending'}
                   </span>
                 </div>
 
-                {measured && (
+                {bodyDone && (
                   <>
                     <div className="dash-raw-row">
                       <div className="dash-raw-pill">
@@ -335,11 +447,11 @@ export default function GymDashboard() {
                       {metrics.map((c) => (
                         <div key={c.name} className="dash-metric-box">
                           <span className="dash-metric-label">{c.name}</span>
-                          <span className="dash-metric-val">{c.value ?? '—'}</span>
+                          <span className="dash-metric-val">{c.value ?? (c.name === 'BP' ? 'Pending' : '—')}</span>
                           {c.cat && (
                             <span className={`param-badge ${c.cat}`} style={{ fontSize: 9, padding: '1px 6px', minWidth: 0 }}>{c.cat}</span>
                           )}
-                          {c.plan && (
+                          {measured && c.plan && (
                             <span className="dash-plan-chip">{c.plan.icon} {c.plan.short}</span>
                           )}
                         </div>
@@ -350,11 +462,11 @@ export default function GymDashboard() {
 
                 <div className="dash-card-actions">
                   <button
-                    onClick={() => openMeasure(m)}
+                    onClick={() => openMeasure(m, bpWaiting ? 'bp' : 'body')}
                     className="dash-action-btn"
                     style={{ background: '#35AEF4', color: '#fff' }}
                   >
-                    {measured ? 'Edit Measurements' : 'Enter Measurements'}
+                    {measured ? 'Edit' : bpWaiting ? 'Add BP' : 'Measure'}
                   </button>
                   {measured && (
                     <button
@@ -363,6 +475,16 @@ export default function GymDashboard() {
                       style={{ background: '#8b5cf6', color: '#fff' }}
                     >
                       Services
+                    </button>
+                  )}
+                  {canResend && (
+                    <button
+                      onClick={() => handleResendLink(m)}
+                      disabled={resending === m.screeningId}
+                      className="dash-action-btn compact"
+                      style={{ background: '#25D366', color: '#fff', padding: '8px 12px' }}
+                    >
+                      {resending === m.screeningId ? '...' : 'WA'}
                     </button>
                   )}
                 </div>
@@ -377,24 +499,13 @@ export default function GymDashboard() {
         </div>
 
         {/* Measure Modal */}
-        {measure && (
-          <div className="dash-modal-overlay"
-            onClick={(e) => { if (e.target === e.currentTarget) setMeasure(null); }}>
-            <div className="dash-modal-card">
-              <h3 style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Enter Measurements</h3>
-              <p style={{ fontSize: 14, color: '#64748b', marginBottom: 18 }}>{measure.name} ({measure.screeningId})</p>
-
-              <div className="dash-modal-grid">
-                <div>
-                  <label style={label}>BP Systolic (mmHg)</label>
-                  <input type="number" inputMode="numeric" className="text-input" placeholder="e.g. 120" value={bpSys} onChange={(e) => setBpSys(e.target.value)} />
-                </div>
-                <div>
-                  <label style={label}>BP Diastolic (mmHg)</label>
-                  <input type="number" inputMode="numeric" className="text-input" placeholder="e.g. 80" value={bpDia} onChange={(e) => setBpDia(e.target.value)} />
-                </div>
+        {measure && (() => {
+          const isFirstSend = !measure.status || measure.status === 'REGISTERED';
+          const bodySection = (
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#0284c7', marginBottom: 8 }}>
+                1. Body Measurements {measureMode === 'bp' ? '' : '(Required)'}
               </div>
-
               <div className="dash-modal-grid">
                 <div>
                   <label style={label}>Height (cm)</label>
@@ -405,30 +516,102 @@ export default function GymDashboard() {
                   <input type="number" inputMode="decimal" className="text-input" placeholder="e.g. 70" value={weight} onChange={(e) => setWeight(e.target.value)} />
                 </div>
               </div>
-
-              <div style={{ marginBottom: 18 }}>
+              <div>
                 <label style={label}>Waist Circumference (cm)</label>
                 <input type="number" inputMode="decimal" className="text-input" placeholder="e.g. 85" value={waist} onChange={(e) => setWaist(e.target.value)} />
               </div>
+            </div>
+          );
 
-              {bpSys && bpDia && height && weight && waist && (
-                <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12, marginBottom: 16, fontSize: 13 }}>
-                  <div style={{ fontWeight: 600, marginBottom: 6 }}>Preview:</div>
-                  <div>BP: {classifyBP(parseInt(bpSys), parseInt(bpDia))}</div>
-                  <div>BMI: {classifyBMI(parseFloat(height), parseFloat(weight)).value} → {classifyBMI(parseFloat(height), parseFloat(weight)).category}</div>
-                  <div>BRI: {calculateBRI(parseFloat(waist), parseFloat(height)).value} → {calculateBRI(parseFloat(waist), parseFloat(height)).category}</div>
+          const bpSection = (
+            <div style={{
+              marginBottom: 14,
+              padding: 12,
+              borderRadius: 12,
+              background: measureMode === 'bp' ? '#f0f9ff' : '#f8fafc',
+              border: measureMode === 'bp' ? '1.5px solid #35AEF4' : '1px solid #e2e8f0',
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: measureMode === 'bp' ? '#0284c7' : '#64748b' }}>
+                  {measureMode === 'bp' ? 'Blood Pressure' : '2. Blood Pressure (Optional now)'}
+                </span>
+                {measureMode !== 'bp' && (
+                  <span style={{ fontSize: 10, color: '#64748b', background: '#e2e8f0', padding: '1px 7px', borderRadius: 10, fontWeight: 600 }}>
+                    Add later
+                  </span>
+                )}
+              </div>
+              <div className="dash-modal-grid" style={{ marginBottom: 0 }}>
+                <div>
+                  <label style={label}>BP Systolic (mmHg)</label>
+                  <input type="number" inputMode="numeric" autoFocus={measureMode === 'bp'} className="text-input" placeholder="e.g. 120" value={bpSys} onChange={(e) => setBpSys(e.target.value)} />
                 </div>
+                <div>
+                  <label style={label}>BP Diastolic (mmHg)</label>
+                  <input type="number" inputMode="numeric" className="text-input" placeholder="e.g. 80" value={bpDia} onChange={(e) => setBpDia(e.target.value)} />
+                </div>
+              </div>
+              {measureMode !== 'bp' && isFirstSend && (
+                <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 8, lineHeight: 1.4 }}>
+                  Leave blank to send the WhatsApp link right away, then update BP once measured.
+                </p>
               )}
+            </div>
+          );
 
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button className="btn btn-back" style={{ flex: 1 }} onClick={() => setMeasure(null)}>Cancel</button>
-                <button className="btn btn-next" style={{ flex: 1 }} onClick={handleSave} disabled={saving}>
-                  {saving ? 'Saving...' : 'Save'}
-                </button>
+          const hasBodyPreview = height && weight && waist && parseFloat(height) > 0 && parseFloat(weight) > 0 && parseFloat(waist) > 0;
+          const hasBpPreview = bpSys && bpDia && parseInt(bpSys) > 0 && parseInt(bpDia) > 0;
+
+          return (
+            <div className="dash-modal-overlay"
+              onClick={(e) => { if (e.target === e.currentTarget) setMeasure(null); }}>
+              <div className="dash-modal-card">
+                <h3 style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', marginBottom: 2 }}>
+                  {measureMode === 'bp' ? 'Add Blood Pressure' : 'Enter Measurements'}
+                </h3>
+                <p style={{ fontSize: 13.5, color: '#64748b', marginBottom: 16 }}>{measure.name} ({measure.screeningId})</p>
+
+                {measureMode === 'bp' ? (
+                  <>
+                    {bpSection}
+                    {bodySection}
+                  </>
+                ) : (
+                  <>
+                    {bodySection}
+                    {bpSection}
+                  </>
+                )}
+
+                {(hasBodyPreview || hasBpPreview) && (
+                  <div style={{ background: '#f8fafc', borderRadius: 10, padding: 11, marginBottom: 14, fontSize: 13, border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Preview:</div>
+                    {hasBpPreview && <div>BP: {classifyBP(parseInt(bpSys), parseInt(bpDia))}</div>}
+                    {hasBodyPreview && (
+                      <>
+                        <div>BMI: {classifyBMI(parseFloat(height), parseFloat(weight)).value} → {classifyBMI(parseFloat(height), parseFloat(weight)).category}</div>
+                        <div>BRI: {calculateBRI(parseFloat(waist), parseFloat(height)).value} → {calculateBRI(parseFloat(waist), parseFloat(height)).category}</div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button className="btn btn-back" style={{ flex: '0 0 auto' }} onClick={() => setMeasure(null)}>Cancel</button>
+                  <button className="btn btn-next" style={{ flex: 1 }} onClick={handleSave} disabled={saving}>
+                    {saving
+                      ? 'Saving...'
+                      : isFirstSend
+                        ? 'Save & Send Link'
+                        : hasBpPreview && hasBodyPreview
+                          ? 'Save & View Services'
+                          : 'Save Measurements'}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Services Modal: detailed services per measurement */}
         {plan && (

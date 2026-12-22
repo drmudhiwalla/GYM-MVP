@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { currentRole, requireRole } from '@/lib/authz';
 import { Role } from '@/lib/roles';
+import { calculateFinalCategory } from '@/lib/classification';
+import { Category } from '@/lib/types';
 
 const MEASUREMENT_FIELDS = [
   'bpSystolic', 'bpDiastolic', 'bpCategory',
@@ -25,7 +27,7 @@ function allowedFields(role: Role | null): string[] {
   if (role === 'admin' || role === 'staff') {
     return [...MEASUREMENT_FIELDS, ...PART2_FIELDS, ...STAFF_ONLY_FIELDS];
   }
-  if (role === 'gym') return MEASUREMENT_FIELDS; // gyms only save measurements
+  if (role === 'gym') return [...MEASUREMENT_FIELDS, 'status']; // gyms save measurements and mark LINK_SENT
   return PART2_FIELDS;
 }
 
@@ -99,6 +101,9 @@ export async function PATCH(
     if (role === null && updates.status !== undefined && updates.status !== 'COMPLETED') {
       delete updates.status;
     }
+    if (role === 'gym' && updates.status !== undefined && updates.status !== 'LINK_SENT') {
+      delete updates.status;
+    }
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: 'No updatable fields provided' }, { status: 400 });
@@ -108,6 +113,48 @@ export async function PATCH(
     const existing = await Screening.findOne({ where: { screeningId: id } });
     if (!existing) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
+    }
+
+    const currentStatus = existing.get('status') as string | undefined;
+    // Never let gym downgrade a LINK_SENT or COMPLETED screening
+    if (role === 'gym' && updates.status === 'LINK_SENT' && currentStatus && currentStatus !== 'REGISTERED') {
+      delete updates.status;
+    }
+
+    // Auto-finalize when both measurements (including BP) and Part 2 assessments are present
+    const merged = {
+      bpCategory: (updates.bpCategory ?? existing.get('bpCategory')) as Category | null,
+      bmiCategory: (updates.bmiCategory ?? existing.get('bmiCategory')) as Category | null,
+      sleepCategory: (updates.sleepCategory ?? existing.get('sleepCategory')) as Category | null,
+      stressCategory: (updates.stressCategory ?? existing.get('stressCategory')) as Category | null,
+      medicalHistory: (updates.medicalHistory ?? existing.get('medicalHistory')) as boolean | null,
+      familyHistory: (updates.familyHistory ?? existing.get('familyHistory')) as boolean | null,
+    };
+
+    const canFinalize =
+      merged.bpCategory &&
+      merged.bmiCategory &&
+      merged.sleepCategory &&
+      merged.stressCategory &&
+      merged.medicalHistory !== null &&
+      merged.medicalHistory !== undefined &&
+      merged.familyHistory !== null &&
+      merged.familyHistory !== undefined;
+
+    if (canFinalize) {
+      updates.finalCategory = calculateFinalCategory({
+        bpCategory: merged.bpCategory!,
+        bmiCategory: merged.bmiCategory!,
+        sleepCategory: merged.sleepCategory!,
+        stressCategory: merged.stressCategory!,
+        medicalHistory: merged.medicalHistory!,
+        familyHistory: merged.familyHistory!,
+      });
+      updates.status = 'COMPLETED';
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ success: true, data: existing });
     }
 
     await existing.update(updates);

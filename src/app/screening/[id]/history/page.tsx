@@ -93,25 +93,34 @@ export default function ScreeningHistory({ params }: { params: Promise<{ id: str
     const pastBool = smokingPast === 'yes';
     const smokingCat = classifySmoking(currentBool, pastBool);
 
-    const finalCat = calculateFinalCategory({
-      bpCategory: screening!.bpCategory!,
-      medicalHistory: medicalBool,
+    const hasAllForFinal =
+      !!screening?.bpCategory &&
+      !!screening?.bmiCategory &&
+      !!screening?.sleepCategory &&
+      !!screening?.stressCategory;
+
+    const payload: Record<string, unknown> = {
       familyHistory: familyBool,
-      bmiCategory: screening!.bmiCategory!,
-      sleepCategory: screening!.sleepCategory!,
-      stressCategory: screening!.stressCategory!,
-    });
+      medicalHistory: medicalBool,
+      smokingCurrent: currentBool,
+      smokingPast: pastBool,
+      smokingCategory: smokingCat,
+    };
+
+    if (hasAllForFinal) {
+      payload.finalCategory = calculateFinalCategory({
+        bpCategory: screening!.bpCategory!,
+        medicalHistory: medicalBool,
+        familyHistory: familyBool,
+        bmiCategory: screening!.bmiCategory!,
+        sleepCategory: screening!.sleepCategory!,
+        stressCategory: screening!.stressCategory!,
+      });
+      payload.status = 'COMPLETED';
+    }
 
     try {
-      await patchScreening(id, {
-        familyHistory: familyBool,
-        medicalHistory: medicalBool,
-        smokingCurrent: currentBool,
-        smokingPast: pastBool,
-        smokingCategory: smokingCat,
-        finalCategory: finalCat,
-        status: 'COMPLETED',
-      });
+      await patchScreening(id, payload);
     } catch {
       alert('Could not save results. Please try again.');
       return;

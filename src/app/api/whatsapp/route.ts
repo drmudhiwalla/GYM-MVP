@@ -3,8 +3,8 @@ import { sendWhatsAppTemplate, getWhatsAppLink } from '@/lib/whatsapp';
 import { requireRole } from '@/lib/authz';
 
 export async function POST(request: Request) {
-  // WhatsApp automation is for admin/staff only (not for gym accounts)
-  const guard = await requireRole('admin', 'staff');
+  // Allow admin, staff, and gym accounts to send screening links via WhatsApp
+  const guard = await requireRole('admin', 'staff', 'gym');
   if (!guard.ok) return guard.response;
 
   try {
