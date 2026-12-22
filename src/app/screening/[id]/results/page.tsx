@@ -352,7 +352,7 @@ export default function ScreeningResults({ params }: { params: Promise<{ id: str
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', margin: '22px 0 6px' }}>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', margin: '20px 0 4px' }}>
               <PDFReport state={screening} />
             </div>
           </div>

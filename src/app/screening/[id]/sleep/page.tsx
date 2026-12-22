@@ -169,7 +169,7 @@ export default function ScreeningSleep({ params }: { params: Promise<{ id: strin
     <div className="form-wrapper">
       <div className="form-container">
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>Screening ID: {id}</div>
+          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>Screening ID: {id}</div>
           <div className="progress-bar">
             <div className="progress-step active" />
             <div className="progress-step" />
@@ -241,7 +241,7 @@ export default function ScreeningSleep({ params }: { params: Promise<{ id: strin
             How many minutes does it usually take you to fall asleep? <span className="required">*</span>
           </div>
           <div className="field-hint">e.g., 20 or 30 minutes &nbsp;|&nbsp; आपको सामान्यतः सोने में कितने मिनट लगते हैं?</div>
-          <input type="number" className={`text-input ${errors.latency ? 'field-error' : ''}`} placeholder="Minutes" value={latency}
+          <input type="number" inputMode="numeric" className={`text-input ${errors.latency ? 'field-error' : ''}`} placeholder="Minutes" value={latency}
             onChange={(e) => { setLatency(e.target.value); setErrors((p) => ({ ...p, latency: '' })); }} />
           {errors.latency && <div className="error-msg show">{errors.latency}</div>}
         </div>
@@ -251,7 +251,7 @@ export default function ScreeningSleep({ params }: { params: Promise<{ id: strin
             On average, how many hours of actual sleep do you get each night? <span className="required">*</span>
           </div>
           <div className="field-hint">e.g., 6.5 hours &nbsp;|&nbsp; औसतन आपको प्रतिदिन रात में कितने घंटे की वास्तविक नींद मिलती है?</div>
-          <input type="number" step="0.5" className={`text-input ${errors.duration ? 'field-error' : ''}`} placeholder="Hours" value={duration}
+          <input type="number" inputMode="decimal" step="0.5" className={`text-input ${errors.duration ? 'field-error' : ''}`} placeholder="Hours" value={duration}
             onChange={(e) => { setDuration(e.target.value); setErrors((p) => ({ ...p, duration: '' })); }} />
           {errors.duration && <div className="error-msg show">{errors.duration}</div>}
         </div>

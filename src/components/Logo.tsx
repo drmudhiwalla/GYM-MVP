@@ -17,7 +17,15 @@ export default function Logo() {
   }, []);
 
   return (
-    <Link href="/" className="text-logo" style={{ textDecoration: 'none', opacity }}>
+    <Link
+      href="/"
+      className="text-logo"
+      style={{
+        textDecoration: 'none',
+        opacity,
+        pointerEvents: opacity <= 0.05 ? 'none' : 'auto',
+      }}
+    >
       <div className="logo-title">DrMudhiwalla</div>
       <div className="logo-subtitle">HealthTech <span className="pvt-ltd">Pvt Ltd</span></div>
     </Link>

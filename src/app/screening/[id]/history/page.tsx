@@ -124,7 +124,7 @@ export default function ScreeningHistory({ params }: { params: Promise<{ id: str
     <div className="form-wrapper">
       <div className="form-container">
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>Screening ID: {id}</div>
+          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>Screening ID: {id}</div>
           <div className="progress-bar">
             <div className="progress-step done" />
             <div className="progress-step done" />

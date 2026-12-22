@@ -20,15 +20,11 @@ export default function HomePage() {
   const [showModal, setShowModal] = useState(false);
   const [missingFields, setMissingFields] = useState<string[]>([]);
 
+  const [loginBtnOpacity, setLoginBtnOpacity] = useState(1);
+
   const handleScroll = useCallback(() => {
-    const logo = document.querySelector('.text-logo') as HTMLElement;
-    if (logo) {
-      const scrollY = window.scrollY;
-      const fadeStart = 50;
-      const fadeEnd = 200;
-      const opacity = Math.max(0, 1 - (scrollY - fadeStart) / (fadeEnd - fadeStart));
-      logo.style.opacity = String(opacity);
-    }
+    const fade = Math.max(0, 1 - window.scrollY / 150);
+    setLoginBtnOpacity(fade);
   }, []);
 
   useEffect(() => {
@@ -90,37 +86,32 @@ export default function HomePage() {
   };
 
   return (
-    <div style={{ width: '100vw', minHeight: '100vh', position: 'relative' }}>
+    <div style={{ width: '100%', minHeight: '100dvh', position: 'relative', display: 'flex', flexDirection: 'column' }}>
       <button
         className="staff-login-btn"
         onClick={() => router.push('/gym/login')}
         style={{
-          position: 'fixed', top: 20, right: 20, zIndex: 20,
-          background: '#fff', border: '1px solid #e2e8f0', borderRadius: 50,
-          padding: '8px 20px', fontSize: 13, fontWeight: 600,
-          color: '#35AEF4', cursor: 'pointer', fontFamily: 'Poppins, sans-serif',
-          boxShadow: '0 2px 8px rgba(53,174,244,0.15)',
+          opacity: loginBtnOpacity,
+          pointerEvents: loginBtnOpacity <= 0.05 ? 'none' : 'auto',
         }}
-        onMouseOver={(e) => { e.currentTarget.style.background = '#35AEF4'; e.currentTarget.style.color = '#fff'; }}
-        onMouseOut={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.color = '#35AEF4'; }}
       >
         🔐 GYM Login
       </button>
 
-      <div className="form-wrapper">
+      <div className="form-wrapper" style={{ flex: 1 }}>
         <div className="form-container">
-          <div style={{ textAlign: 'center', marginBottom: 28 }}>
-            <div style={{ fontSize: '3rem', marginBottom: 12 }}>🏥</div>
-            <h1 style={{ fontSize: 24, fontWeight: 700, color: '#0f172a', marginBottom: 4, lineHeight: 1.2 }}>
+          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+            <div style={{ fontSize: '2.6rem', marginBottom: 10 }}>🏥</div>
+            <h1 style={{ fontSize: 'clamp(20px, 5.5vw, 24px)', fontWeight: 700, color: '#0f172a', marginBottom: 4, lineHeight: 1.2 }}>
               Gym Health Screening
             </h1>
-            <p style={{ fontSize: 16, fontWeight: 600, color: '#334155', marginBottom: 12 }}>
+            <p style={{ fontSize: 15, fontWeight: 600, color: '#334155', marginBottom: 10 }}>
               जिम स्वास्थ्य जांच
             </p>
-            <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.7 }}>
+            <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.6 }}>
               Register to start your preventive health screening.
             </p>
-            <p style={{ fontSize: 12, color: '#94a3b8', lineHeight: 1.7 }}>
+            <p style={{ fontSize: 12, color: '#94a3b8', lineHeight: 1.6 }}>
               अपनी निवारक स्वास्थ्य जांच शुरू करने के लिए रजिस्टर करें।
             </p>
           </div>
@@ -131,6 +122,7 @@ export default function HomePage() {
             </div>
             <input
               type="text"
+              autoComplete="name"
               className={`text-input ${errors.name ? 'field-error' : ''}`}
               placeholder="Enter full name"
               value={name}
@@ -145,6 +137,9 @@ export default function HomePage() {
             </div>
             <input
               type="number"
+              inputMode="numeric"
+              min="1"
+              max="120"
               className={`text-input ${errors.age ? 'field-error' : ''}`}
               placeholder="Enter age"
               value={age}
@@ -180,6 +175,8 @@ export default function HomePage() {
             </div>
             <input
               type="tel"
+              inputMode="tel"
+              autoComplete="tel"
               className={`text-input ${errors.whatsapp ? 'field-error' : ''}`}
               placeholder="10-digit WhatsApp number"
               value={whatsapp}
@@ -188,43 +185,55 @@ export default function HomePage() {
             {errors.whatsapp && <div className="error-msg show">{errors.whatsapp}</div>}
           </div>
 
-          <div className="field-group" style={{ background: '#f8fafc', borderRadius: 10, padding: '14px 16px' }}>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-              <input type="checkbox" checked={consent1} onChange={(e) => { setConsent1(e.target.checked); setErrors((p) => ({ ...p, consent1: '' })); }}
-                style={{ marginTop: 3, width: 18, height: 18, accentColor: '#35AEF4' }} />
-              <span style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
-                I consent to the collection of my health data for screening purposes. <span className="required">*</span>
-                <br /><span className="hindi" style={{ fontSize: 12 }}>मैं स्क्रीनिंग उद्देश्यों के लिए अपने स्वास्थ्य डेटा के संग्रह की सहमति देता हूं।</span>
+          <div className="consent-box">
+            <label className="consent-label">
+              <input
+                type="checkbox"
+                className="consent-checkbox"
+                checked={consent1}
+                onChange={(e) => { setConsent1(e.target.checked); setErrors((p) => ({ ...p, consent1: '' })); }}
+              />
+              <span style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
+                I consent to the collection of my health data for screening purposes. <span className="required" style={{ color: '#ef4444' }}>*</span>
+                <br /><span className="hindi" style={{ fontSize: 12, color: '#64748b' }}>मैं स्क्रीनिंग उद्देश्यों के लिए अपने स्वास्थ्य डेटा के संग्रह की सहमति देता हूं।</span>
               </span>
             </label>
             {errors.consent1 && <div className="error-msg show">{errors.consent1}</div>}
           </div>
 
-          <div className="field-group" style={{ background: '#f8fafc', borderRadius: 10, padding: '14px 16px' }}>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-              <input type="checkbox" checked={consent2} onChange={(e) => setConsent2(e.target.checked)}
-                style={{ marginTop: 3, width: 18, height: 18, accentColor: '#35AEF4' }} />
-              <span style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
+          <div className="consent-box">
+            <label className="consent-label">
+              <input
+                type="checkbox"
+                className="consent-checkbox"
+                checked={consent2}
+                onChange={(e) => setConsent2(e.target.checked)}
+              />
+              <span style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
                 I agree to receive my results via WhatsApp.
-                <br /><span className="hindi" style={{ fontSize: 12 }}>मैं व्हाट्सएप के माध्यम से अपने परिणाम प्राप्त करने के लिए सहमत हूं।</span>
+                <br /><span className="hindi" style={{ fontSize: 12, color: '#64748b' }}>मैं व्हाट्सएप के माध्यम से अपने परिणाम प्राप्त करने के लिए सहमत हूं।</span>
               </span>
             </label>
           </div>
 
-          <div className="field-group" style={{ background: '#f8fafc', borderRadius: 10, padding: '14px 16px' }}>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-              <input type="checkbox" checked={consent3} onChange={(e) => setConsent3(e.target.checked)}
-                style={{ marginTop: 3, width: 18, height: 18, accentColor: '#35AEF4' }} />
-              <span style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
+          <div className="consent-box" style={{ marginBottom: 20 }}>
+            <label className="consent-label">
+              <input
+                type="checkbox"
+                className="consent-checkbox"
+                checked={consent3}
+                onChange={(e) => setConsent3(e.target.checked)}
+              />
+              <span style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
                 I understand this screening is for awareness only and not a medical diagnosis.
-                <br /><span className="hindi" style={{ fontSize: 12 }}>मैं समझता हूं कि यह स्क्रीनिंग केवल जागरूकता के लिए है और यह चिकित्सा निदान नहीं है।</span>
+                <br /><span className="hindi" style={{ fontSize: 12, color: '#64748b' }}>मैं समझता हूं कि यह स्क्रीनिंग केवल जागरूकता के लिए है और यह चिकित्सा निदान नहीं है।</span>
               </span>
             </label>
           </div>
 
           <button
             className="btn btn-next"
-            style={{ width: '100%', padding: '14px 32px', fontSize: 16, marginTop: 8 }}
+            style={{ width: '100%', padding: '14px 32px', fontSize: 16, marginTop: 4 }}
             onClick={handleSubmit}
             disabled={loading}
           >

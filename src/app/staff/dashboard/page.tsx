@@ -325,18 +325,17 @@ export default function StaffDashboard() {
 
   return (
     <div className="form-wrapper">
-      <div className="form-container" style={{ maxWidth: 1200 }}>
+      <div className="form-container dash-container">
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 2 }}>Staff Dashboard</h1>
-            <p style={{ fontSize: 13, color: '#64748b' }}>Welcome, {session.user?.name}</p>
+        <div className="dash-header">
+          <div className="dash-header-text">
+            <h1 className="dash-title">Staff Dashboard</h1>
+            <p className="dash-subtitle">Welcome, {session.user?.name}</p>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#16a34a' }}>{session.user?.role ? ROLE_LABEL[session.user.role] : 'Staff'}</span>
+          <div className="dash-header-actions">
+            <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#16a34a', whiteSpace: 'nowrap' }}>{session.user?.role ? ROLE_LABEL[session.user.role] : 'Staff'}</span>
             <button
-              className="btn btn-back"
-              style={{ padding: '8px 16px', fontSize: 12 }}
+              className="btn btn-back dash-logout-btn"
               onClick={async () => {
                 await signOut({ redirect: false });
                 router.replace(loginPath);
@@ -348,38 +347,49 @@ export default function StaffDashboard() {
         </div>
 
         {/* Status Filters */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 20 }}>
+        <div className="dash-stats-4">
           {([
             { key: 'REGISTERED', label: 'Registered', color: '#35AEF4' },
             { key: 'LINK_SENT', label: 'Part 2 Sent', color: '#ca8a04' },
             { key: 'COMPLETED', label: 'Completed', color: '#16a34a' },
             { key: 'ALL', label: 'Total', color: '#0f172a' },
-          ] as const).map(({ key, label, color }) => (
-            <div key={key} onClick={() => setFilter(key)} style={{
-              padding: '14px 8px', borderRadius: 10, cursor: 'pointer', textAlign: 'center',
-              border: filter === key ? `2px solid ${color}` : '1px solid #e2e8f0',
-              background: filter === key ? `${color}11` : '#fff',
-            }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color }}>{statusCounts[key]}</div>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>{label}</div>
-            </div>
-          ))}
+          ] as const).map(({ key, label, color }) => {
+            const active = filter === key;
+            return (
+              <button
+                type="button"
+                key={key}
+                onClick={() => setFilter(key)}
+                className="dash-stat-card"
+                style={{
+                  border: active ? `1.5px solid ${color}` : '1px solid #e2e8f0',
+                  background: active ? `${color}14` : '#fff',
+                  fontFamily: 'inherit',
+                }}
+              >
+                <span className="dash-stat-num" style={{ color }}>{statusCounts[key]}</span>
+                <span className="dash-stat-label" style={{ color: active ? color : '#64748b' }}>{label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Search */}
-        <input type="text" className="text-input" placeholder="Search by name, WhatsApp, or Screening ID..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 16 }} />
+        <input
+          type="text"
+          className="text-input dash-search"
+          placeholder="Search name, WhatsApp, or ID..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
 
         {/* Selection toolbar */}
         {selectedIds.size > 0 && (
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10,
-            padding: '10px 16px', marginBottom: 16, flexWrap: 'wrap', gap: 8,
-          }}>
+          <div className="dash-selection-bar">
             <span style={{ fontSize: 13, fontWeight: 600, color: '#0369a1' }}>
               {selectedIds.size} selected
             </span>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div className="dash-selection-actions">
               <CombinedPDFReport participants={selectedParticipants} />
               <button
                 onClick={handleDeleteSelected}
@@ -388,7 +398,7 @@ export default function StaffDashboard() {
                   padding: '8px 16px', borderRadius: 50, fontSize: 12, fontWeight: 600,
                   background: '#ef4444', color: '#fff', border: 'none', cursor: 'pointer',
                   opacity: deleting === 'bulk' ? 0.5 : 1,
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38,
                 }}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -400,7 +410,7 @@ export default function StaffDashboard() {
                 onClick={() => setSelectedIds(new Set())}
                 style={{
                   padding: '8px 16px', borderRadius: 50, fontSize: 12, fontWeight: 600,
-                  background: '#fff', color: '#64748b', border: '1px solid #e2e8f0', cursor: 'pointer',
+                  background: '#fff', color: '#64748b', border: '1px solid #e2e8f0', cursor: 'pointer', minHeight: 38,
                 }}
               >
                 Clear
@@ -409,8 +419,8 @@ export default function StaffDashboard() {
           </div>
         )}
 
-        {/* Table */}
-        <div style={{ overflowX: 'auto' }}>
+        {/* Desktop Table */}
+        <div className="desktop-only" style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
@@ -503,43 +513,175 @@ export default function StaffDashboard() {
           </table>
         </div>
 
+        {/* Mobile Select-All Bar */}
+        {filtered.length > 0 && (
+          <label className="dash-select-all-bar mobile-only" style={{ cursor: 'pointer' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={allFilteredSelected}
+                onChange={toggleSelectAll}
+                style={{ width: 18, height: 18, accentColor: '#35AEF4', cursor: 'pointer' }}
+              />
+              Select all ({filtered.length})
+            </span>
+            <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>
+              {selectedIds.size > 0 ? `${selectedIds.size} selected` : 'Tap to select'}
+            </span>
+          </label>
+        )}
+
+        {/* Mobile Card List */}
+        <div className="dash-card-list mobile-only">
+          {filtered.map((s) => {
+            const isSelected = selectedIds.has(s.screeningId);
+            const badges = [
+              { label: 'BP', cat: s.bpCategory },
+              { label: 'BMI', cat: s.bmiCategory },
+              { label: 'BRI', cat: s.briCategory },
+              { label: 'Sleep', cat: s.sleepCategory },
+              { label: 'Stress', cat: s.stressCategory },
+              { label: 'Final', cat: s.finalCategory },
+            ];
+            return (
+              <div key={s.id} className={`dash-member-card ${isSelected ? 'selected' : ''}`}>
+                <div className="dash-card-head">
+                  <div className="dash-card-title-wrap">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelect(s.screeningId)}
+                      style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0, accentColor: '#35AEF4', cursor: 'pointer' }}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="dash-card-name">{s.name}</div>
+                      <div className="dash-card-meta">
+                        {s.age} yrs · {formatDate(s.createdAt)}
+                      </div>
+                      <div className="dash-card-id">{s.screeningId}</div>
+                    </div>
+                  </div>
+                  <span style={{
+                    fontSize: 9.5, padding: '3px 8px', borderRadius: 12, fontWeight: 700, flexShrink: 0,
+                    background: s.status === 'COMPLETED' ? '#dcfce7' : s.status === 'LINK_SENT' ? '#fef9c3' : '#dbeafe',
+                    color: s.status === 'COMPLETED' ? '#16a34a' : s.status === 'LINK_SENT' ? '#ca8a04' : '#35AEF4',
+                  }}>{s.status === 'LINK_SENT' ? 'SENT' : s.status}</span>
+                </div>
+
+                {badges.some((b) => b.cat) && (
+                  <div className="dash-metrics-grid" style={{ marginBottom: 10 }}>
+                    {badges.map((b) => (
+                      <div key={b.label} className="dash-metric-box" style={{ padding: '6px 4px', gap: 3 }}>
+                        <span className="dash-metric-label">{b.label}</span>
+                        {b.cat ? (
+                          <span className={`param-badge ${b.cat}`} style={{ fontSize: 9, padding: '1px 6px', minWidth: 0, fontWeight: b.label === 'Final' ? 700 : 600 }}>
+                            {b.cat}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 11, color: '#cbd5e1' }}>—</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="dash-card-actions">
+                  {s.status === 'REGISTERED' && (
+                    <button
+                      onClick={() => openMeasure(s)}
+                      className="dash-action-btn"
+                      style={{ background: '#35AEF4', color: '#fff' }}
+                    >
+                      Measure
+                    </button>
+                  )}
+                  {s.status === 'LINK_SENT' && !s.finalCategory && (
+                    <button
+                      onClick={() => handleResendLink(s)}
+                      disabled={resending === s.screeningId}
+                      className="dash-action-btn"
+                      style={{ background: '#25D366', color: '#fff' }}
+                    >
+                      {resending === s.screeningId ? 'Sending...' : 'Resend Link'}
+                    </button>
+                  )}
+                  {s.status === 'COMPLETED' && s.finalCategory && (
+                    <>
+                      <a
+                        href={`/screening/${s.screeningId}/results`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="dash-action-btn"
+                        style={{ background: '#8b5cf6', color: '#fff' }}
+                      >
+                        View Report
+                      </a>
+                      <button
+                        onClick={() => handleSendResults(s)}
+                        disabled={sending === s.screeningId}
+                        className="dash-action-btn compact"
+                        style={{ background: '#25D366', color: '#fff', padding: '8px 14px' }}
+                      >
+                        WA
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => handleDelete(s)}
+                    disabled={deleting === s.screeningId}
+                    className="dash-action-btn compact"
+                    style={{ background: '#fee2e2', color: '#dc2626', padding: '8px 14px' }}
+                  >
+                    {deleting === s.screeningId ? '...' : 'Del'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div style={{ padding: 28, textAlign: 'center', color: '#94a3b8', background: 'rgba(255,255,255,0.8)', borderRadius: 12 }}>
+              No screenings found
+            </div>
+          )}
+        </div>
+
         {/* Measure Modal */}
         {measureScreening && (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}
+          <div className="dash-modal-overlay"
             onClick={(e) => { if (e.target === e.currentTarget) setMeasureScreening(null); }}>
-            <div style={{ background: '#fff', borderRadius: 16, padding: 28, maxWidth: 480, width: '100%', maxHeight: '90vh', overflow: 'auto' }}>
+            <div className="dash-modal-card">
               <h3 style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Enter Measurements</h3>
-              <p style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>{measureScreening.name} ({measureScreening.screeningId})</p>
+              <p style={{ fontSize: 13, color: '#64748b', marginBottom: 18 }}>{measureScreening.name} ({measureScreening.screeningId})</p>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+              <div className="dash-modal-grid">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}>BP Systolic (mmHg)</label>
-                  <input type="number" className="text-input" placeholder="e.g. 120" value={bpSys} onChange={(e) => setBpSys(e.target.value)} style={{ fontSize: 14 }} />
+                  <input type="number" inputMode="numeric" className="text-input" placeholder="e.g. 120" value={bpSys} onChange={(e) => setBpSys(e.target.value)} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}>BP Diastolic (mmHg)</label>
-                  <input type="number" className="text-input" placeholder="e.g. 80" value={bpDia} onChange={(e) => setBpDia(e.target.value)} style={{ fontSize: 14 }} />
+                  <input type="number" inputMode="numeric" className="text-input" placeholder="e.g. 80" value={bpDia} onChange={(e) => setBpDia(e.target.value)} />
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+              <div className="dash-modal-grid">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}>Height (cm)</label>
-                  <input type="number" className="text-input" placeholder="e.g. 175" value={height} onChange={(e) => setHeight(e.target.value)} style={{ fontSize: 14 }} />
+                  <input type="number" inputMode="decimal" className="text-input" placeholder="e.g. 175" value={height} onChange={(e) => setHeight(e.target.value)} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}>Weight (kg)</label>
-                  <input type="number" className="text-input" placeholder="e.g. 70" value={weight} onChange={(e) => setWeight(e.target.value)} style={{ fontSize: 14 }} />
+                  <input type="number" inputMode="decimal" className="text-input" placeholder="e.g. 70" value={weight} onChange={(e) => setWeight(e.target.value)} />
                 </div>
               </div>
 
-              <div style={{ marginBottom: 20 }}>
+              <div style={{ marginBottom: 18 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}>Waist Circumference (cm)</label>
-                <input type="number" className="text-input" placeholder="e.g. 85" value={waist} onChange={(e) => setWaist(e.target.value)} style={{ fontSize: 14 }} />
+                <input type="number" inputMode="decimal" className="text-input" placeholder="e.g. 85" value={waist} onChange={(e) => setWaist(e.target.value)} />
               </div>
 
               {bpSys && bpDia && height && weight && waist && (
-                <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12, marginBottom: 16, fontSize: 12 }}>
+                <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12, marginBottom: 16, fontSize: 13 }}>
                   <div style={{ fontWeight: 600, marginBottom: 6 }}>Preview:</div>
                   <div>BP: {classifyBP(parseInt(bpSys), parseInt(bpDia))}</div>
                   <div>BMI: {classifyBMI(parseFloat(height), parseFloat(weight)).value} → {classifyBMI(parseFloat(height), parseFloat(weight)).category}</div>

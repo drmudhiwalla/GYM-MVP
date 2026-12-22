@@ -35,9 +35,9 @@ export default function StaffLoginPage() {
   return (
     <div className="form-wrapper">
       <div className="form-container" style={{ maxWidth: 440 }}>
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontSize: '3rem', marginBottom: 12 }}>🔐</div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+          <div style={{ fontSize: '2.6rem', marginBottom: 10 }}>🔐</div>
+          <h1 style={{ fontSize: 'clamp(20px, 5.5vw, 24px)', fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
             Staff Login
           </h1>
           <p style={{ fontSize: 14, color: '#64748b' }}>स्टाफ लॉगिन</p>
@@ -50,6 +50,7 @@ export default function StaffLoginPage() {
             </div>
             <input
               type="email"
+              autoComplete="email"
               className="text-input"
               placeholder="Enter email"
               value={email}
@@ -64,6 +65,7 @@ export default function StaffLoginPage() {
             </div>
             <input
               type="password"
+              autoComplete="current-password"
               className="text-input"
               placeholder="Enter password"
               value={password}
