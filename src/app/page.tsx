@@ -133,6 +133,22 @@ export default function HomePage() {
 
           <div className="field-group">
             <div className="field-label">
+              WhatsApp Number <span className="hindi">व्हाट्सएप नंबर</span> <span className="required">*</span>
+            </div>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              className={`text-input ${errors.whatsapp ? 'field-error' : ''}`}
+              placeholder="10-digit WhatsApp number"
+              value={whatsapp}
+              onChange={(e) => { setWhatsapp(e.target.value); setErrors((p) => ({ ...p, whatsapp: '' })); }}
+            />
+            {errors.whatsapp && <div className="error-msg show">{errors.whatsapp}</div>}
+          </div>
+
+          <div className="field-group">
+            <div className="field-label">
               Age <span className="hindi">आयु</span> <span className="required">*</span>
             </div>
             <input
@@ -152,37 +168,28 @@ export default function HomePage() {
             <div className="field-label">
               Gender <span className="hindi">लिंग</span> <span className="required">*</span>
             </div>
-            <div className="radio-group">
-              {[
-                { value: 'Male', en: 'Male', hi: 'पुरुष' },
-                { value: 'Female', en: 'Female', hi: 'महिला' },
-                { value: 'Other', en: 'Other', hi: 'अन्य' },
-              ].map((opt) => (
-                <label key={opt.value} className="radio-option">
-                  <input type="radio" name="gender" value={opt.value} checked={gender === opt.value}
-                    onChange={() => { setGender(opt.value); setErrors((p) => ({ ...p, gender: '' })); }} />
-                  <span className="radio-circle" />
-                  <span className="radio-label">{opt.en} <span className="hindi-option">{opt.hi}</span></span>
-                </label>
-              ))}
-            </div>
+            <select
+              className={`text-input ${errors.gender ? 'field-error' : ''}`}
+              value={gender}
+              onChange={(e) => { setGender(e.target.value); setErrors((p) => ({ ...p, gender: '' })); }}
+              style={{
+                appearance: 'none',
+                WebkitAppearance: 'none',
+                paddingRight: 40,
+                color: gender ? '#0f172a' : '#94a3b8',
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\")",
+                backgroundRepeat: 'no-repeat',
+                backgroundPosition: 'right 14px center',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="">Select gender / लिंग चुनें</option>
+              <option value="Male">Male / पुरुष</option>
+              <option value="Female">Female / महिला</option>
+              <option value="Other">Other / अन्य</option>
+            </select>
             {errors.gender && <div className="error-msg show">{errors.gender}</div>}
-          </div>
-
-          <div className="field-group">
-            <div className="field-label">
-              WhatsApp Number <span className="hindi">व्हाट्सएप नंबर</span> <span className="required">*</span>
-            </div>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              className={`text-input ${errors.whatsapp ? 'field-error' : ''}`}
-              placeholder="10-digit WhatsApp number"
-              value={whatsapp}
-              onChange={(e) => { setWhatsapp(e.target.value); setErrors((p) => ({ ...p, whatsapp: '' })); }}
-            />
-            {errors.whatsapp && <div className="error-msg show">{errors.whatsapp}</div>}
           </div>
 
           <div className="consent-box">
