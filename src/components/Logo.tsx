@@ -18,7 +18,7 @@ export default function Logo() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  if (pathname === '/') return null;
+  if (pathname === '/' || pathname === '/gym/dashboard' || pathname === '/gym/login') return null;
 
   return (
     <Link

@@ -55,7 +55,7 @@ function seedUsers(): SeedUser[] {
     });
   } else if (!isProd() || process.env.SEED_DEMO_USERS === 'true') {
     out.push(
-      { name: 'Demo Gym', email: 'gym@demo.com', password: 'Gym@12345', role: 'gym' },
+      { name: 'Apex Gym', email: 'gym@demo.com', password: 'Gym@12345', role: 'gym' },
       { name: 'FitZone Gym', email: 'fitzone@demo.com', password: 'Fitzone@12345', role: 'gym' }
     );
   }

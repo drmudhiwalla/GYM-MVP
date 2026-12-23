@@ -1,14 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import Footer from '@/components/Footer';
 
 export default function GymLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -26,74 +27,120 @@ export default function GymLoginPage() {
     setLoading(false);
 
     if (result?.error) {
-      setError('Invalid email or password');
+      setError('Invalid email or password. Please try again.');
     } else {
       router.push('/gym/dashboard');
     }
   };
 
   return (
-    <div className="form-wrapper">
-      <div className="form-container" style={{ maxWidth: 440 }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ fontSize: '2.6rem', marginBottom: 10 }}>{'\u{1F3CB}\u{FE0F}'}</div>
-          <h1 style={{ fontSize: 'clamp(20px, 5.5vw, 24px)', fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
-            GYM Login
-          </h1>
-          <p style={{ fontSize: 14, color: '#64748b' }}>{'\u091C\u093F\u092E \u0932\u0949\u0917\u093F\u0928'}</p>
+    <div className="reg-page">
+      <div className="reg-wrapper">
+        <div className="reg-card login-card">
+          <div className="login-hero">
+            <div className="login-badge">
+              <img src="/dumbbell-icon.jpg" alt="" width={58} height={58} />
+            </div>
+            <div className="reg-eyebrow login-eyebrow">Partner Portal</div>
+            <h1 className="reg-title login-title">Gym Login</h1>
+            <p className="reg-sub login-sub">
+              Manage walk-in enquiries, member profiles &amp; profit growth.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="login-form">
+            <div className="reg-field">
+              <label htmlFor="gym-email" className="reg-label">
+                Email <span className="required">*</span>
+              </label>
+              <input
+                id="gym-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                className={`reg-input ${error ? 'field-error' : ''}`}
+                placeholder="you@yourgym.com"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                required
+              />
+            </div>
+
+            <div className="reg-field">
+              <label htmlFor="gym-password" className="reg-label">
+                Password <span className="required">*</span>
+              </label>
+              <div className="login-pw-wrap">
+                <input
+                  id="gym-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  className={`reg-input login-pw-input ${error ? 'field-error' : ''}`}
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
+                  required
+                />
+                <button
+                  type="button"
+                  className="login-pw-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="login-error" role="alert">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn btn-next reg-submit login-submit"
+              disabled={loading}
+            >
+              {loading ? 'Signing in...' : 'Sign In →'}
+            </button>
+          </form>
+
+          <Link href="/" className="login-back-link">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            Back to Registration
+          </Link>
         </div>
-
-        <form onSubmit={handleSubmit}>
-          <div className="field-group">
-            <div className="field-label">
-              Email <span className="required">*</span>
-            </div>
-            <input
-              type="email"
-              autoComplete="email"
-              className="text-input"
-              placeholder="Enter email"
-              value={email}
-              onChange={(e) => { setEmail(e.target.value); setError(''); }}
-              required
-            />
-          </div>
-
-          <div className="field-group">
-            <div className="field-label">
-              Password <span className="required">*</span>
-            </div>
-            <input
-              type="password"
-              autoComplete="current-password"
-              className="text-input"
-              placeholder="Enter password"
-              value={password}
-              onChange={(e) => { setPassword(e.target.value); setError(''); }}
-              required
-            />
-          </div>
-
-          {error && (
-            <div style={{
-              background: '#fee2e2', border: '1px solid #fecaca', borderRadius: 10,
-              padding: '10px 16px', marginBottom: 16, color: '#dc2626', fontSize: 13,
-            }}>
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className="btn btn-next"
-            style={{ width: '100%', justifyContent: 'center' }}
-            disabled={loading}
-          >
-            {loading ? 'Signing in...' : 'Login'}
-          </button>
-        </form>
       </div>
-      <Footer />
+
+      <footer className="gym-dash-footer">
+        <div className="gym-footer-brand">
+          <span className="gym-footer-powered">Powered by</span>
+          <span className="gym-footer-logo">DrMudhiwalla</span>
+          <span className="gym-footer-sub">HealthTech Pvt Ltd</span>
+        </div>
+      </footer>
     </div>
   );
 }

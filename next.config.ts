@@ -13,6 +13,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Allow LAN phone testing in Next.js 16 dev mode
+  allowedDevOrigins: ['192.168.1.3'],
   // Keep the MySQL driver/ORM out of the bundle (Node-only packages)
   serverExternalPackages: ['sequelize', 'mysql2'],
   async headers() {
