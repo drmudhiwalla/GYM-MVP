@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 export default function Logo() {
+  const pathname = usePathname();
   const [opacity, setOpacity] = useState(1);
 
   useEffect(() => {
@@ -15,6 +17,8 @@ export default function Logo() {
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  if (pathname === '/') return null;
 
   return (
     <Link
