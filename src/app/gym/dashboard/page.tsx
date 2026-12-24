@@ -598,8 +598,7 @@ export default function GymDashboard() {
                   <thead>
                     <tr>
                       <th>Member</th>
-                      <th>Date</th>
-                      <th>Body</th>
+                      <th>Date / Body</th>
                       <th>BP</th>
                       <th>BMI</th>
                       <th>BRI</th>
@@ -629,7 +628,6 @@ export default function GymDashboard() {
                                 <div className="gym-td-name">{m.name}</div>
                                 <div className="gym-td-sub">
                                   <span>{m.age} yrs · {m.gender}</span>
-                                  <span>·</span>
                                   <a
                                     href={getWhatsAppFollowUpUrl(m)}
                                     target="_blank"
@@ -646,16 +644,18 @@ export default function GymDashboard() {
                               </div>
                             </div>
                           </td>
-                          <td className="gym-td-muted">{formatDate(m.createdAt)}</td>
                           <td className="gym-td-body">
-                            {bodyDone ? (
-                              <span className="gym-status-pill done">
-                                <span className="gym-status-dot" aria-hidden="true" />
-                                Recorded
-                              </span>
-                            ) : (
-                              <span className="gym-dash-empty">—</span>
-                            )}
+                            <div className="gym-date-body-stack">
+                              <span className="gym-td-muted">{formatDate(m.createdAt)}</span>
+                              {bodyDone ? (
+                                <span className="gym-status-pill done">
+                                  <span className="gym-status-dot" aria-hidden="true" />
+                                  Recorded
+                                </span>
+                              ) : (
+                                <span className="gym-dash-empty">—</span>
+                              )}
+                            </div>
                           </td>
                           {cells.map((c, i) => (
                             <td key={i} className="gym-td-center">
@@ -710,7 +710,7 @@ export default function GymDashboard() {
                     })}
                     {filtered.length === 0 && (
                       <tr>
-                        <td colSpan={7}>
+                        <td colSpan={6}>
                           <div className="gym-empty-state">
                             <div className="gym-empty-icon">
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -760,32 +760,28 @@ export default function GymDashboard() {
                           {getInitials(m.name)}
                         </span>
                         <div className="gym-mc-identity">
-                          <h2 className="gym-mc-name">{m.name}</h2>
+                          <h2 className="gym-mc-name" title={m.name}>{m.name}</h2>
                           <div className="gym-mc-meta">
-                            <span>{m.age} yrs · {m.gender}</span>
-                            <span>·</span>
                             <span>{formatShortDate(m.createdAt)}</span>
+                            <span className={`gym-meta-status ${measured ? 'done' : bpWaiting ? 'info' : 'pending'}`}>
+                              <span className="gym-status-dot" aria-hidden="true" />
+                              {measured ? 'Measured' : bpWaiting ? 'BP Pending' : 'Pending'}
+                            </span>
                           </div>
                         </div>
-                        <div className="gym-mc-corner">
-                          <span className={`gym-status-pill ${measured ? 'done' : bpWaiting ? 'info' : 'pending'}`}>
-                            <span className="gym-status-dot" aria-hidden="true" />
-                            {measured ? 'Measured' : bpWaiting ? 'BP Pending' : 'Pending'}
-                          </span>
-                          <a
-                            href={waDirect}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="gym-wa-pill"
-                            aria-label={`Follow up with ${m.name} on WhatsApp`}
-                            title="WhatsApp Follow-up"
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                            </svg>
-                            <span>WhatsApp</span>
-                          </a>
-                        </div>
+                        <a
+                          href={waDirect}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="gym-wa-pill"
+                          aria-label={`Follow up with ${m.name} on WhatsApp`}
+                          title="WhatsApp Follow-up"
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                          </svg>
+                          <span>WhatsApp</span>
+                        </a>
                       </div>
 
                       {bodyDone ? (
