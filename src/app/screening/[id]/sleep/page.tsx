@@ -3,35 +3,77 @@
 import { use, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Footer from '@/components/Footer';
-import ValidationModal from '@/components/ValidationModal';
 import { useScreening, patchScreening } from '@/lib/screening-api';
 import { calculateSleepScore, SleepAnswers } from '@/lib/sleep';
-import { classifySleep, categoryColors } from '@/lib/classification';
-import { Category } from '@/lib/types';
+import { classifySleep } from '@/lib/classification';
+
+const HOUR_OPTIONS = Array.from({ length: 12 }, (_, i) => i + 1);
+const BED_HOUR_OPTIONS = [...HOUR_OPTIONS].reverse();
+
+const LATENCY_OPTIONS = [
+  { label: '15 min or less', sub: 'Fall asleep fast', value: 10 },
+  { label: '16 – 30 min', sub: 'Average', value: 25 },
+  { label: '31 – 60 min', sub: 'Takes a while', value: 45 },
+  { label: 'Over 60 min', sub: 'Hard to fall asleep', value: 75 },
+];
+
+const DURATION_PRESETS = [
+  { label: 'Over 7 hrs', sub: 'Restful', value: 8 },
+  { label: '6 – 7 hrs', sub: 'Moderate', value: 6.5 },
+  { label: '5 – 6 hrs', sub: 'Short', value: 5.5 },
+  { label: 'Under 5 hrs', sub: 'Very short', value: 4.5 },
+];
+
+const WAKING_OPTIONS = [
+  { value: 0, label: 'Not at all' },
+  { value: 1, label: 'Less than once a week' },
+  { value: 2, label: '1 – 2 times a week' },
+  { value: 3, label: '3 or more times a week' },
+];
+
+const QUALITY_OPTIONS = [
+  { value: 0, label: 'Very Good', emoji: '😊' },
+  { value: 1, label: 'Fairly Good', emoji: '🙂' },
+  { value: 2, label: 'Fairly Bad', emoji: '😕' },
+  { value: 3, label: 'Very Bad', emoji: '😫' },
+];
+
+function toHour24(hour12: number, amPm: 'AM' | 'PM'): number {
+  if (amPm === 'AM') return hour12 === 12 ? 0 : hour12;
+  return hour12 === 12 ? 12 : hour12 + 12;
+}
+
+function getHoursInBed(
+  bedHour: string,
+  bedAmPm: 'AM' | 'PM',
+  wakeHour: string,
+  wakeAmPm: 'AM' | 'PM'
+): number | null {
+  if (!bedHour || !wakeHour) return null;
+  const bed24 = toHour24(parseInt(bedHour, 10), bedAmPm);
+  const wake24 = toHour24(parseInt(wakeHour, 10), wakeAmPm);
+  let diff = wake24 - bed24;
+  if (diff <= 0) diff += 24;
+  return diff;
+}
 
 export default function ScreeningSleep({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const { screening, loading } = useScreening(id);
 
-  const [bedHH, setBedHH] = useState('');
-  const [bedMM, setBedMM] = useState('');
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [bedHour, setBedHour] = useState('');
   const [bedAmPm, setBedAmPm] = useState<'AM' | 'PM'>('PM');
-  const [wakeHH, setWakeHH] = useState('');
-  const [wakeMM, setWakeMM] = useState('');
+  const [wakeHour, setWakeHour] = useState('');
   const [wakeAmPm, setWakeAmPm] = useState<'AM' | 'PM'>('AM');
-  const hours = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
-  const minutes = ['00', '15', '30', '45'];
-  const [latency, setLatency] = useState('');
-  const [duration, setDuration] = useState('');
+  const [latency, setLatency] = useState<number | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
   const [waking, setWaking] = useState<number | null>(null);
   const [quality, setQuality] = useState<number | null>(null);
-  const [showResult, setShowResult] = useState(false);
-  const [result, setResult] = useState<ReturnType<typeof calculateSleepScore> | null>(null);
-  const [resultCategory, setResultCategory] = useState<Category | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [showModal, setShowModal] = useState(false);
-  const [missingFields, setMissingFields] = useState<string[]>([]);
+
+  const [stepError, setStepError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   if (loading) {
     return (
@@ -55,250 +97,281 @@ export default function ScreeningSleep({ params }: { params: Promise<{ id: strin
     );
   }
 
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    const missing: string[] = [];
-    if (!bedHH.trim() || !bedMM.trim()) { errs.bedTime = 'Required'; missing.push('Bed time'); }
-    if (!wakeHH.trim() || !wakeMM.trim()) { errs.wakeTime = 'Required'; missing.push('Wake up time'); }
-    if (!latency.trim()) { errs.latency = 'Required'; missing.push('Minutes to fall asleep'); }
-    if (!duration.trim()) { errs.duration = 'Required'; missing.push('Hours of sleep'); }
-    if (waking === null) { errs.waking = 'Please select'; missing.push('Night waking frequency'); }
-    if (quality === null) { errs.quality = 'Please select'; missing.push('Sleep quality rating'); }
-    setErrors(errs);
-    if (missing.length > 0) {
-      setMissingFields(missing);
-      setShowModal(true);
-    }
-    return Object.keys(errs).length === 0;
-  };
+  const timeInBed = getHoursInBed(bedHour, bedAmPm, wakeHour, wakeAmPm);
 
-  const handleSubmit = () => {
-    if (!validate()) return;
+  const handleNext = async () => {
+    if (saving) return;
+    setStepError('');
+
+    if (step === 0) {
+      if (!bedHour || !wakeHour) {
+        setStepError('Please select both your usual bedtime and wake-up time.');
+        return;
+      }
+      setStep(1);
+      return;
+    }
+
+    if (step === 1) {
+      if (latency === null || duration === null) {
+        setStepError('Please select how long it takes to fall asleep and your sleep hours.');
+        return;
+      }
+      setStep(2);
+      return;
+    }
+
+    if (waking === null || quality === null) {
+      setStepError('Please answer both questions before saving.');
+      return;
+    }
+    if (!bedHour || !wakeHour) {
+      setStep(0);
+      return;
+    }
+    if (latency === null || duration === null) {
+      setStep(1);
+      return;
+    }
+
     const answers: SleepAnswers = {
-      bedHour: parseInt(bedHH) || 0,
-      bedMinute: parseInt(bedMM) || 0,
+      bedHour: parseInt(bedHour, 10),
+      bedMinute: 0,
       bedAmPm,
-      wakeHour: parseInt(wakeHH) || 0,
-      wakeMinute: parseInt(wakeMM) || 0,
+      wakeHour: parseInt(wakeHour, 10),
+      wakeMinute: 0,
       wakeAmPm,
-      latency: parseInt(latency) || 0,
-      duration: parseFloat(duration) || 0,
-      waking: waking!,
-      quality: quality!,
+      latency,
+      duration,
+      waking,
+      quality,
     };
     const res = calculateSleepScore(answers);
     const cat = classifySleep(res.globalScore);
-    setResult(res);
-    setResultCategory(cat);
-    setShowResult(true);
-  };
 
-  const handleContinue = async () => {
-    if (result && resultCategory) {
-      try {
-        await patchScreening(id, { sleepScore: result.globalScore, sleepCategory: resultCategory });
-      } catch {
-        alert('Could not save sleep score. Please try again.');
-        return;
-      }
+    setSaving(true);
+    try {
+      await patchScreening(id, { sleepScore: res.globalScore, sleepCategory: cat });
+      router.push(`/screening/${id}/sleep/completed`);
+    } catch {
+      setSaving(false);
+      setStepError('Could not save your responses. Please try again.');
     }
-    router.push(`/screening/${id}/sleep/completed`);
   };
 
-  const wakingOptions = [
-    { value: 0, en: 'Not during the past month', hi: 'पिछले 1 महीने में नहीं' },
-    { value: 1, en: 'Less than once a week', hi: 'सप्ताह में 1 बार से कम' },
-    { value: 2, en: 'Once or twice a week', hi: 'सप्ताह में 1–2 बार' },
-    { value: 3, en: 'Three or more times a week', hi: 'सप्ताह में 3 या अधिक बार' },
-  ];
+  const handleBack = () => {
+    if (saving) return;
+    setStepError('');
+    if (step === 0) {
+      router.push(`/screening/${id}`);
+    } else {
+      setStep((s) => (s - 1) as 0 | 1 | 2);
+    }
+  };
 
-  const qualityOptions = [
-    { value: 0, en: 'Very Good', hi: 'बहुत अच्छी' },
-    { value: 1, en: 'Fairly Good', hi: 'अच्छी' },
-    { value: 2, en: 'Fairly Bad', hi: 'खराब' },
-    { value: 3, en: 'Very Bad', hi: 'बहुत खराब' },
-  ];
-
-  if (showResult && result && resultCategory) {
-    const colors = categoryColors[resultCategory];
-    return (
-      <div className="form-wrapper">
-        <div className="form-container" style={{ textAlign: 'center' }}>
-          <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Your Sleep Quality Score</h2>
-          <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24 }}>आपका नींद गुणवत्ता स्कोर</p>
-
-          <div
-            className="global-score-circle"
-            style={{ background: colors.bg, border: `3px solid ${colors.border}`, margin: '0 auto 24px' }}
-          >
-            <div style={{ fontSize: 42, fontWeight: 800, color: colors.text, lineHeight: 1 }}>
-              {result.globalScore}
-            </div>
-            <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>/ 15</div>
-          </div>
-
-          <div
-            style={{
-              display: 'inline-block', padding: '10px 20px', borderRadius: 10,
-              background: colors.bg, color: colors.text, fontWeight: 600, fontSize: 15,
-              marginBottom: 28,
-            }}
-          >
-            {resultCategory === 'GREEN' && 'Healthy Sleep — स्वस्थ नींद'}
-            {resultCategory === 'YELLOW' && 'Needs Attention — ध्यान देने की आवश्यकता'}
-            {resultCategory === 'RED' && 'Poor Sleep Quality — खराब नींद की गुणवत्ता'}
-          </div>
-
-          <div className="components-list" style={{ textAlign: 'left' }}>
-            {result.components.map((c, i) => (
-              <div key={i} className="component-row">
-                <span className="component-name">{c.name}</span>
-                <span className="component-score">{c.score} / {c.max}</span>
-              </div>
-            ))}
-          </div>
-
-          <button className="score-btn" onClick={handleContinue}>Continue &rarr;</button>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
+  const pct = ((step + 1) / 3) * 100;
 
   return (
     <div className="form-wrapper">
       <div className="form-container">
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>Screening ID: {id}</div>
-          <div className="progress-bar">
-            <div className="progress-step active" />
-            <div className="progress-step" />
-            <div className="progress-step" />
+        <div className="assess-top">
+          <div className="assess-meta-row">
+            <span>🌙 <strong>Sleep Quality</strong> · Step 1 of 2</span>
+            <span>Part {step + 1} of 3</span>
           </div>
-          <div className="page-indicator">Step <span>1</span> of 3</div>
+          <div className="assess-sub-bar">
+            <div className="assess-sub-fill" style={{ width: `${pct}%` }} />
+          </div>
         </div>
 
-        <div className="intro-section" style={{ marginBottom: 28 }}>
-          <div className="intro-icon">🌙</div>
-          <h2>Sleep Quality Assessment</h2>
-          <div className="hindi-title">पिछले 1 महीने की नींद का आकलन</div>
-          <p>The following questions relate to your usual sleep habits during the past one month.</p>
-          <p className="hindi-desc">निम्नलिखित प्रश्न पिछले 1 महीने के दौरान आपकी सामान्य नींद की आदतों से संबंधित हैं।</p>
+        <div key={step} className="assess-step-card">
+          {step === 0 && (
+            <>
+              <div className="assess-q-block">
+                <div className="assess-q-title">When do you usually go to bed?</div>
+                <div className="assess-q-hint">Choose an hour (12–1) and AM / PM.</div>
+                <div className="assess-time-row">
+                  <select
+                    aria-label="Bedtime hour"
+                    className="assess-hour-select"
+                    value={bedHour}
+                    onChange={(e) => { setBedHour(e.target.value); setStepError(''); }}
+                  >
+                    <option value="">Select hour</option>
+                    {BED_HOUR_OPTIONS.map((h) => (
+                      <option key={h} value={String(h)}>{h}:00</option>
+                    ))}
+                  </select>
+                  <div className="assess-ampm-toggle" role="group" aria-label="Bedtime AM or PM">
+                    {(['AM', 'PM'] as const).map((period) => (
+                      <button
+                        key={period}
+                        type="button"
+                        className={`assess-ampm-btn ${bedAmPm === period ? 'active' : ''}`}
+                        onClick={() => { setBedAmPm(period); setStepError(''); }}
+                        aria-pressed={bedAmPm === period}
+                      >
+                        {period}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="assess-q-block">
+                <div className="assess-q-title">When do you usually wake up?</div>
+                <div className="assess-q-hint">Choose an hour (1–12) and AM / PM.</div>
+                <div className="assess-time-row">
+                  <select
+                    aria-label="Wake-up hour"
+                    className="assess-hour-select"
+                    value={wakeHour}
+                    onChange={(e) => { setWakeHour(e.target.value); setStepError(''); }}
+                  >
+                    <option value="">Select hour</option>
+                    {HOUR_OPTIONS.map((h) => (
+                      <option key={h} value={String(h)}>{h}:00</option>
+                    ))}
+                  </select>
+                  <div className="assess-ampm-toggle" role="group" aria-label="Wake-up AM or PM">
+                    {(['AM', 'PM'] as const).map((period) => (
+                      <button
+                        key={period}
+                        type="button"
+                        className={`assess-ampm-btn ${wakeAmPm === period ? 'active' : ''}`}
+                        onClick={() => { setWakeAmPm(period); setStepError(''); }}
+                        aria-pressed={wakeAmPm === period}
+                      >
+                        {period}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {timeInBed !== null && (
+                <div className="assess-info-pill">
+                  <span>🛏 Time in bed: ~{timeInBed} hrs</span>
+                </div>
+              )}
+            </>
+          )}
+
+          {step === 1 && (
+            <>
+              <div className="assess-q-block">
+                <div className="assess-q-title">How long does it take to fall asleep?</div>
+                <div className="assess-q-hint">Usually on a normal night.</div>
+                <div className="assess-chip-grid cols-2">
+                  {LATENCY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`assess-chip ${latency === opt.value ? 'selected' : ''}`}
+                      onClick={() => { setLatency(opt.value); setStepError(''); }}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="assess-chip-sub">{opt.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="assess-q-block">
+                <div className="assess-q-title">Actual hours of sleep per night?</div>
+                <div className="assess-q-hint">
+                  {timeInBed !== null
+                    ? `Not counting time awake in bed (you spend ~${timeInBed} hrs in bed).`
+                    : 'Not counting time spent lying awake.'}
+                </div>
+                <div className="assess-chip-grid cols-2">
+                  {DURATION_PRESETS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`assess-chip ${duration === opt.value ? 'selected' : ''}`}
+                      onClick={() => { setDuration(opt.value); setStepError(''); }}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="assess-chip-sub">{opt.sub}</span>
+                    </button>
+                  ))}
+                </div>
+                {timeInBed !== null && duration !== null && duration > timeInBed && (
+                  <div className="assess-info-pill warn" style={{ marginTop: 10 }}>
+                    That&apos;s more than your ~{timeInBed} hrs in bed — double-check if needed.
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <div className="assess-q-block">
+                <div className="assess-q-title">How often do you wake up at night or too early?</div>
+                <div className="assess-q-hint">Over the past month.</div>
+                <div className="assess-option-list">
+                  {WAKING_OPTIONS.map((opt) => {
+                    const selected = waking === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`assess-option-card ${selected ? 'selected' : ''}`}
+                        onClick={() => { setWaking(opt.value); setStepError(''); }}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="assess-check" aria-hidden="true">
+                          {selected && (
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="assess-q-block">
+                <div className="assess-q-title">Overall, how would you rate your sleep?</div>
+                <div className="assess-q-hint">Pick what best describes most nights.</div>
+                <div className="assess-chip-grid cols-2">
+                  {QUALITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`assess-chip ${quality === opt.value ? 'selected' : ''}`}
+                      style={{ minHeight: 62 }}
+                      onClick={() => { setQuality(opt.value); setStepError(''); }}
+                    >
+                      <span className="assess-chip-emoji">{opt.emoji}</span>
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="field-group">
-          <div className="field-label">
-            What time do you usually go to bed at night? <span className="required">*</span>
-          </div>
-          <div className="field-hint">पिछले 1 महीने में आप सामान्यतः रात को किस समय सोने जाते हैं?</div>
-          <div className="time-input-group">
-            <select className={`ampm-select ${errors.bedTime ? 'field-error' : ''}`} value={bedHH}
-              onChange={(e) => { setBedHH(e.target.value); setErrors((p) => ({ ...p, bedTime: '' })); }}>
-              <option value="">HH</option>
-              {hours.map((h) => <option key={h} value={h}>{h}</option>)}
-            </select>
-            <span className="time-separator">:</span>
-            <select className={`ampm-select ${errors.bedTime ? 'field-error' : ''}`} value={bedMM}
-              onChange={(e) => { setBedMM(e.target.value); setErrors((p) => ({ ...p, bedTime: '' })); }}>
-              <option value="">MM</option>
-              {minutes.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <select className="ampm-select" value={bedAmPm} onChange={(e) => setBedAmPm(e.target.value as 'AM' | 'PM')}>
-              <option value="AM">AM</option>
-              <option value="PM">PM</option>
-            </select>
-          </div>
-          {errors.bedTime && <div className="error-msg show">{errors.bedTime}</div>}
-        </div>
+        {stepError && <div className="assess-inline-error">{stepError}</div>}
 
-        <div className="field-group">
-          <div className="field-label">
-            What time do you usually wake up in the morning? <span className="required">*</span>
-          </div>
-          <div className="field-hint">पिछले 1 महीने में आप सामान्यतः सुबह किस समय उठते हैं?</div>
-          <div className="time-input-group">
-            <select className={`ampm-select ${errors.wakeTime ? 'field-error' : ''}`} value={wakeHH}
-              onChange={(e) => { setWakeHH(e.target.value); setErrors((p) => ({ ...p, wakeTime: '' })); }}>
-              <option value="">HH</option>
-              {hours.map((h) => <option key={h} value={h}>{h}</option>)}
-            </select>
-            <span className="time-separator">:</span>
-            <select className={`ampm-select ${errors.wakeTime ? 'field-error' : ''}`} value={wakeMM}
-              onChange={(e) => { setWakeMM(e.target.value); setErrors((p) => ({ ...p, wakeTime: '' })); }}>
-              <option value="">MM</option>
-              {minutes.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <select className="ampm-select" value={wakeAmPm} onChange={(e) => setWakeAmPm(e.target.value as 'AM' | 'PM')}>
-              <option value="AM">AM</option>
-              <option value="PM">PM</option>
-            </select>
-          </div>
-          {errors.wakeTime && <div className="error-msg show">{errors.wakeTime}</div>}
-        </div>
-
-        <div className="field-group">
-          <div className="field-label">
-            How many minutes does it usually take you to fall asleep? <span className="required">*</span>
-          </div>
-          <div className="field-hint">e.g., 20 or 30 minutes &nbsp;|&nbsp; आपको सामान्यतः सोने में कितने मिनट लगते हैं?</div>
-          <input type="number" inputMode="numeric" className={`text-input ${errors.latency ? 'field-error' : ''}`} placeholder="Minutes" value={latency}
-            onChange={(e) => { setLatency(e.target.value); setErrors((p) => ({ ...p, latency: '' })); }} />
-          {errors.latency && <div className="error-msg show">{errors.latency}</div>}
-        </div>
-
-        <div className="field-group">
-          <div className="field-label">
-            On average, how many hours of actual sleep do you get each night? <span className="required">*</span>
-          </div>
-          <div className="field-hint">e.g., 6.5 hours &nbsp;|&nbsp; औसतन आपको प्रतिदिन रात में कितने घंटे की वास्तविक नींद मिलती है?</div>
-          <input type="number" inputMode="decimal" step="0.5" className={`text-input ${errors.duration ? 'field-error' : ''}`} placeholder="Hours" value={duration}
-            onChange={(e) => { setDuration(e.target.value); setErrors((p) => ({ ...p, duration: '' })); }} />
-          {errors.duration && <div className="error-msg show">{errors.duration}</div>}
-        </div>
-
-        <div className="field-group">
-          <div className="field-label">
-            During the past month, how often did you wake up in the middle of the night or very early? <span className="required">*</span>
-          </div>
-          <div className="field-hint" style={{ marginBottom: 12 }}>पिछले 1 महीने में आप कितनी बार रात में बीच में या बहुत सुबह जाग गए?</div>
-          <div className="radio-group">
-            {wakingOptions.map((opt) => (
-              <label key={opt.value} className="radio-option">
-                <input type="radio" name="waking" value={opt.value} checked={waking === opt.value}
-                  onChange={() => { setWaking(opt.value); setErrors((p) => ({ ...p, waking: '' })); }} />
-                <span className="radio-circle" />
-                <span className="radio-label">{opt.en} <span className="hindi-option">{opt.hi}</span></span>
-              </label>
-            ))}
-          </div>
-          {errors.waking && <div className="error-msg show">{errors.waking}</div>}
-        </div>
-
-        <div className="field-group">
-          <div className="field-label">
-            How would you rate your overall sleep quality? <span className="required">*</span>
-          </div>
-          <div className="field-hint" style={{ marginBottom: 12 }}>आप अपनी कुल नींद की गुणवत्ता को कैसे आंकेंगे?</div>
-          <div className="radio-group">
-            {qualityOptions.map((opt) => (
-              <label key={opt.value} className="radio-option">
-                <input type="radio" name="quality" value={opt.value} checked={quality === opt.value}
-                  onChange={() => { setQuality(opt.value); setErrors((p) => ({ ...p, quality: '' })); }} />
-                <span className="radio-circle" />
-                <span className="radio-label">{opt.en} <span className="hindi-option">{opt.hi}</span></span>
-              </label>
-            ))}
-          </div>
-          {errors.quality && <div className="error-msg show">{errors.quality}</div>}
-        </div>
-
-        <div className="btn-row">
-          <button className="btn btn-back" onClick={() => router.push(`/screening/${id}`)}>&larr; Back</button>
-          <button className="btn btn-submit" onClick={handleSubmit}>Submit</button>
+        <div className="btn-row" style={{ marginTop: 22 }}>
+          <button type="button" className="btn btn-back" onClick={handleBack} disabled={saving}>← Back</button>
+          <button
+            type="button"
+            className={step === 2 ? 'btn btn-submit' : 'btn btn-next'}
+            onClick={handleNext}
+            disabled={saving}
+          >
+            {saving ? 'Saving...' : step === 2 ? 'Save & Continue →' : 'Next →'}
+          </button>
         </div>
       </div>
       <Footer />
-      <ValidationModal isOpen={showModal} onClose={() => setShowModal(false)} missingFields={missingFields} />
     </div>
   );
 }

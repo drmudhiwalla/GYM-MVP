@@ -32,34 +32,76 @@ export default function StressCompleted({ params }: { params: Promise<{ id: stri
     );
   }
 
+  const sleepDone = !!screening.sleepCategory;
+  const stressDone = !!screening.stressCategory;
+  const bothDone = sleepDone && stressDone;
+
+  // Stress saved first, Sleep still remaining
+  if (stressDone && !sleepDone) {
+    return (
+      <div className="form-wrapper">
+        <div className="form-container" style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 56, marginBottom: 14 }}>✅</div>
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
+            Stress Assessment Saved!
+          </h2>
+          <p style={{ fontSize: 14, color: '#64748b', marginBottom: 28, lineHeight: 1.65 }}>
+            One quick step left — please complete the Sleep Quality Assessment (~3 min).
+          </p>
+          <button
+            className="btn btn-next"
+            style={{ width: '100%' }}
+            onClick={() => router.push(`/screening/${id}/sleep`)}
+          >
+            Continue to Sleep Assessment →
+          </button>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  // Neither done (visited URL directly)
+  if (!bothDone) {
+    return (
+      <div className="form-wrapper">
+        <div className="form-container" style={{ textAlign: 'center' }}>
+          <p style={{ color: '#64748b' }}>Assessment not yet complete.</p>
+          <button
+            className="btn btn-next"
+            onClick={() => router.push(`/screening/${id}`)}
+            style={{ marginTop: 16 }}
+          >
+            Go to Assessment
+          </button>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  // Both Sleep & Stress saved (no scores shown to candidates)
   return (
     <div className="form-wrapper">
       <div className="form-container" style={{ textAlign: 'center' }}>
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>Screening ID: {id}</div>
-          <div className="progress-bar">
-            <div className="progress-step done" />
-            <div className="progress-step done" />
-            <div className="progress-step" />
-          </div>
-          <div className="page-indicator">Step <span>2</span> of 3</div>
+        <div style={{ fontSize: 58, marginBottom: 14 }}>🎉</div>
+        <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
+          Responses Saved!
+        </h2>
+        <p style={{ fontSize: 14, color: '#475569', marginBottom: 24, lineHeight: 1.65 }}>
+          Thank you, <strong>{screening.name}</strong>! Your Sleep and Stress responses have been saved. Our gym team will review them and connect with you shortly.
+        </p>
+
+        <div className="disclaimer" style={{ textAlign: 'left', marginBottom: 24 }}>
+          <strong>All set!</strong> You can safely close this page now.
         </div>
 
-        <div style={{ fontSize: 64, marginBottom: 16 }}>✅</div>
-        <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Stress Assessment Completed!</h2>
-        <p style={{ fontSize: 14, color: '#64748b', marginBottom: 8, lineHeight: 1.7 }}>
-          Your stress level score: <strong>{screening.stressScore} / 16</strong> — <strong>{screening.stressCategory}</strong>
-        </p>
-        <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 32, lineHeight: 1.7 }}>
-          आपका तनाव स्कोर: <strong>{screening.stressScore} / 16</strong> — <strong>{screening.stressCategory}</strong>
-        </p>
-
         <button
-          className="btn btn-next"
-          style={{ width: '100%', padding: '14px 32px', fontSize: 16 }}
-          onClick={() => router.push(`/screening/${id}/history`)}
+          className="btn btn-back"
+          style={{ width: '100%' }}
+          onClick={() => router.push('/')}
         >
-          Continue to Medical History &rarr;
+          Back to Home
         </button>
       </div>
       <Footer />

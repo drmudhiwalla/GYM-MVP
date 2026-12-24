@@ -12,7 +12,6 @@ import {
   IconMoon,
   IconBrain,
   IconUsers,
-  IconMedical,
   IconSmoke,
   IconRuler,
   IconDumbbell,
@@ -118,9 +117,14 @@ export default function ScreeningResults({ params }: { params: Promise<{ id: str
           <div style={{ fontSize: 48, marginBottom: 16 }}>⏳</div>
           <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Screening Incomplete</h2>
           <p style={{ color: '#64748b', marginBottom: 20 }}>
-            Please complete all assessments to view your results.
+            Please complete both Sleep and Stress assessments to view your results.
           </p>
-          <button className="btn btn-next" onClick={() => router.push(`/screening/${id}/sleep`)}>Continue Assessment</button>
+          <button
+            className="btn btn-next"
+            onClick={() => router.push(screening.sleepCategory ? `/screening/${id}/stress` : `/screening/${id}/sleep`)}
+          >
+            Continue Assessment
+          </button>
         </div>
         <Footer />
       </div>
@@ -183,33 +187,28 @@ export default function ScreeningResults({ params }: { params: Promise<{ id: str
       unit: '/ 16',
       cat: screening.stressCategory!,
     },
-    {
-      icon: <IconUsers />,
-      bg: '#DCFCE7',
-      fg: '#16A34A',
-      name: 'Family History',
-      value: screening.familyHistory ? 'Present' : 'None',
-      unit: '',
-      cat: (screening.familyHistory ? 'YELLOW' : 'GREEN') as Category,
-    },
-    {
-      icon: <IconMedical />,
-      bg: '#CCFBF1',
-      fg: '#0D9488',
-      name: 'Medical History',
-      value: screening.medicalHistory ? 'Present' : 'None',
-      unit: '',
-      cat: (screening.medicalHistory ? 'RED' : 'GREEN') as Category,
-    },
-    {
-      icon: <IconSmoke />,
-      bg: '#FCE7F3',
-      fg: '#DB2777',
-      name: 'Smoking',
-      value: smokingValue,
-      unit: '',
-      cat: (screening.smokingCategory ?? 'GREEN') as Category,
-    },
+    ...(screening.familyHistory !== null && screening.familyHistory !== undefined
+      ? [{
+          icon: <IconUsers />,
+          bg: '#DCFCE7',
+          fg: '#16A34A',
+          name: 'Family History',
+          value: screening.familyHistory ? 'Present' : 'None',
+          unit: '',
+          cat: (screening.familyHistory ? 'YELLOW' : 'GREEN') as Category,
+        }]
+      : []),
+    ...(screening.smokingCategory
+      ? [{
+          icon: <IconSmoke />,
+          bg: '#FCE7F3',
+          fg: '#DB2777',
+          name: 'Smoking',
+          value: smokingValue,
+          unit: '',
+          cat: screening.smokingCategory,
+        }]
+      : []),
   ];
 
   const recommendations: string[] = [];
@@ -310,7 +309,7 @@ export default function ScreeningResults({ params }: { params: Promise<{ id: str
             {/* Screened factors */}
             <div className="sr-sec">
               <div className="sr-sec-title">Screened Factors</div>
-              <div className="sr-sec-sub">Six parameters</div>
+              <div className="sr-sec-sub">{factorCards.length} parameters</div>
             </div>
 
             <div className="sr-cards">

@@ -75,8 +75,8 @@ export function classifySmoking(currentlySmokes: boolean, smokedInPast: boolean)
 // ─── Final Category Logic ────────────────────────────────────────────────────
 export function calculateFinalCategory(params: {
   bpCategory: Category;
-  medicalHistory: boolean;
-  familyHistory: boolean;
+  medicalHistory?: boolean | null;
+  familyHistory?: boolean | null;
   bmiCategory: Category;
   sleepCategory: Category;
   stressCategory: Category;
@@ -90,23 +90,23 @@ export function calculateFinalCategory(params: {
     stressCategory,
   } = params;
 
-  // 🔴 RED: BP = Red OR Medical History = Yes OR 2 or more Red results among BMI, Sleep, Stress
+  // 🔴 RED: BP = Red OR (legacy) Medical History = Yes OR 2 or more Red results among BMI, Sleep, Stress
   const redCount = [bmiCategory, sleepCategory, stressCategory].filter(
     (c) => c === 'RED'
   ).length;
 
-  if (bpCategory === 'RED' || medicalHistory || redCount >= 2) {
+  if (bpCategory === 'RED' || medicalHistory === true || redCount >= 2) {
     return 'RED';
   }
 
-  // 🟡 YELLOW: Does not meet Red criteria, but Family History = Yes, OR BP = Yellow,
+  // 🟡 YELLOW: Does not meet Red criteria, but (legacy) Family History = Yes, OR BP = Yellow,
   // OR any BMI/Sleep/Stress result is Yellow, OR exactly 1 of BMI/Sleep/Stress is Red
   const yellowCount = [bmiCategory, sleepCategory, stressCategory].filter(
     (c) => c === 'YELLOW'
   ).length;
 
   if (
-    familyHistory ||
+    familyHistory === true ||
     bpCategory === 'YELLOW' ||
     yellowCount > 0 ||
     redCount === 1
@@ -114,7 +114,7 @@ export function calculateFinalCategory(params: {
     return 'YELLOW';
   }
 
-  // 🟢 GREEN: BP Green + Medical History No + Family History No + BMI Green + Sleep Green + Stress Green
+  // 🟢 GREEN: BP Green + BMI Green + Sleep Green + Stress Green (and no legacy history flags)
   return 'GREEN';
 }
 

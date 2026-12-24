@@ -231,7 +231,7 @@ export default function PDFReport({ state }: PDFReportProps) {
     y += stripH + 8;
 
     // ── Overall risk card ──
-    sectionTitle(pdf, y, w, 'Overall Lifestyle Risk Profile', 'COMPOSITE · 5 FACTORS');
+    sectionTitle(pdf, y, w, 'Overall Lifestyle Risk Profile', 'COMPOSITE · 4 FACTORS');
     y += 5;
 
     const cardH = 44;
@@ -308,9 +308,6 @@ export default function PDFReport({ state }: PDFReportProps) {
     y += cardH + 8;
 
     // ── Screened factors ──
-    sectionTitle(pdf, y, w, 'Screened Factors', 'SEVEN PARAMETERS');
-    y += 5;
-
     const smokingValue =
       state.smokingCurrent ? 'Current smoker'
       : state.smokingPast ? 'Former smoker'
@@ -321,43 +318,42 @@ export default function PDFReport({ state }: PDFReportProps) {
       : smokingCat === 'YELLOW' ? 'Former smoker — relapse risk, stay supported.'
       : 'Never smoked. Excellent.';
 
-    const cols = 4;
-    const gap = 3;
-    const fw = (w - 28 - (cols - 1) * gap) / cols;
-    const fh = 22;
     const factors = [
       { name: 'Blood Pressure', value: `${state.bpSystolic} / ${state.bpDiastolic} mmHg`, cat: state.bpCategory!, pct: clamp((bpSys - 80) / 100), min: '80 mmHg', max: '180 mmHg', desc: descFor('bp') },
       { name: 'Body Mass Index', value: `${bmi} kg/m²`, cat: state.bmiCategory!, pct: clamp((bmi - 15) / 20), min: '15', max: '35 kg/m²', desc: descFor('bmi') },
       { name: 'Sleep Quality', value: `${sleep} / 15`, cat: state.sleepCategory!, pct: clamp(sleep / 15), min: '0', max: '15', desc: descFor('sleep') },
       { name: 'Stress Level', value: `${stress} / 16`, cat: state.stressCategory!, pct: clamp(stress / 16), min: '0', max: '16', desc: descFor('stress') },
-      {
-        name: 'Family History',
-        value: state.familyHistory ? 'Yes' : 'No',
-        cat: (state.familyHistory ? 'YELLOW' : 'GREEN') as Category,
-        pct: 0,
-        min: '',
-        max: '',
-        desc: state.familyHistory ? 'Relevant family factors noted — stay vigilant.' : 'No notable family factors reported.',
-      },
-      {
-        name: 'Medical History',
-        value: state.medicalHistory ? 'Yes' : 'No',
-        cat: (state.medicalHistory ? 'RED' : 'GREEN') as Category,
-        pct: 0,
-        min: '',
-        max: '',
-        desc: state.medicalHistory ? 'Existing condition noted — follow guidance.' : 'No current medical conditions reported.',
-      },
-      {
-        name: 'Smoking',
-        value: smokingValue,
-        cat: smokingCat,
-        pct: 0,
-        min: '',
-        max: '',
-        desc: smokingDesc,
-      },
+      ...(state.familyHistory !== null && state.familyHistory !== undefined
+        ? [{
+            name: 'Family History',
+            value: state.familyHistory ? 'Yes' : 'No',
+            cat: (state.familyHistory ? 'YELLOW' : 'GREEN') as Category,
+            pct: 0,
+            min: '',
+            max: '',
+            desc: state.familyHistory ? 'Relevant family factors noted — stay vigilant.' : 'No notable family factors reported.',
+          }]
+        : []),
+      ...(state.smokingCategory
+        ? [{
+            name: 'Smoking',
+            value: smokingValue,
+            cat: smokingCat,
+            pct: 0,
+            min: '',
+            max: '',
+            desc: smokingDesc,
+          }]
+        : []),
     ];
+
+    sectionTitle(pdf, y, w, 'Screened Factors', `${factors.length} PARAMETERS`);
+    y += 5;
+
+    const cols = 4;
+    const gap = 3;
+    const fw = (w - 28 - (cols - 1) * gap) / cols;
+    const fh = 22;
 
     factors.forEach((f, i) => {
       const col = i % cols;

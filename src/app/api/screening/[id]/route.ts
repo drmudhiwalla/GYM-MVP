@@ -11,23 +11,21 @@ const MEASUREMENT_FIELDS = [
   'waistCm', 'briValue', 'briCategory',
 ];
 
-// Part 2 (participant self-assessment via the link): sleep, stress, history, smoking, result
+// Part 2 (candidate self-assessment via the link): sleep & stress assessments
 const PART2_FIELDS = [
   'sleepScore', 'sleepCategory',
   'stressScore', 'stressCategory',
-  'familyHistory', 'medicalHistory',
-  'smokingCurrent', 'smokingPast', 'smokingCategory',
   'finalCategory', 'status',
 ];
 
 const STAFF_ONLY_FIELDS = ['name', 'age', 'gender', 'whatsappNumber', 'workingStatus', 'status'];
 
-/** Which fields each caller may write. Anonymous callers (participants) only get Part 2 fields. */
+/** Which fields each caller may write. Anonymous callers (candidates) only get Part 2 fields. */
 function allowedFields(role: Role | null): string[] {
   if (role === 'admin' || role === 'staff') {
     return [...MEASUREMENT_FIELDS, ...PART2_FIELDS, ...STAFF_ONLY_FIELDS];
   }
-  if (role === 'gym') return [...MEASUREMENT_FIELDS, 'status']; // gyms save measurements and mark LINK_SENT
+  if (role === 'gym') return [...MEASUREMENT_FIELDS, ...PART2_FIELDS]; // gyms save measurements, LINK_SENT, and desk-assisted assessments
   return PART2_FIELDS;
 }
 
@@ -81,8 +79,8 @@ export async function DELETE(
 
 // PATCH /api/screening/[id] - Update screening
 //   admin/staff: measurements, results, details, status
-//   gym:         measurements only
-//   anonymous:   Part 2 fields only (participant link), and only COMPLETED as a status
+//   gym:         measurements, Part 2 assessments, LINK_SENT / COMPLETED
+//   anonymous:   Part 2 fields only (candidate link), and only COMPLETED as a status
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -101,7 +99,7 @@ export async function PATCH(
     if (role === null && updates.status !== undefined && updates.status !== 'COMPLETED') {
       delete updates.status;
     }
-    if (role === 'gym' && updates.status !== undefined && updates.status !== 'LINK_SENT') {
+    if (role === 'gym' && updates.status !== undefined && updates.status !== 'LINK_SENT' && updates.status !== 'COMPLETED') {
       delete updates.status;
     }
 
@@ -132,14 +130,10 @@ export async function PATCH(
     };
 
     const canFinalize =
-      merged.bpCategory &&
-      merged.bmiCategory &&
-      merged.sleepCategory &&
-      merged.stressCategory &&
-      merged.medicalHistory !== null &&
-      merged.medicalHistory !== undefined &&
-      merged.familyHistory !== null &&
-      merged.familyHistory !== undefined;
+      !!merged.bpCategory &&
+      !!merged.bmiCategory &&
+      !!merged.sleepCategory &&
+      !!merged.stressCategory;
 
     if (canFinalize) {
       updates.finalCategory = calculateFinalCategory({
@@ -147,8 +141,8 @@ export async function PATCH(
         bmiCategory: merged.bmiCategory!,
         sleepCategory: merged.sleepCategory!,
         stressCategory: merged.stressCategory!,
-        medicalHistory: merged.medicalHistory!,
-        familyHistory: merged.familyHistory!,
+        medicalHistory: merged.medicalHistory,
+        familyHistory: merged.familyHistory,
       });
       updates.status = 'COMPLETED';
     }

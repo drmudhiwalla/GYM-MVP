@@ -225,7 +225,7 @@ export default function GymDashboard() {
 
   const sendPart2WhatsApp = async (m: Pick<Member, 'name' | 'screeningId' | 'whatsappNumber'>) => {
     const part2Link = `${window.location.origin}/screening/${m.screeningId}`;
-    const fallbackMessage = `Hi ${m.name}! Your gym health screening (ID: ${m.screeningId}) is ready for Part 2. Please complete the remaining assessments (Sleep, Stress & Medical History) here: ${part2Link}`;
+    const fallbackMessage = `Hi ${m.name}! Your gym health screening (ID: ${m.screeningId}) is ready. Please complete your quick Sleep & Stress assessments here: ${part2Link}`;
 
     const waRes = await fetch('/api/whatsapp', {
       method: 'POST',

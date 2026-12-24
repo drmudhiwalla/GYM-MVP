@@ -29,9 +29,13 @@ function mapScreening(d: Record<string, unknown>): ScreeningState {
     briValue: n(d.briValue),
     briCategory: opt<ScreeningState['briCategory']>(d.briCategory),
     sleepScore: n(d.sleepScore),
-    sleepCategory: opt<ScreeningState['sleepCategory']>(d.sleepScore ? d.sleepCategory : null),
+    sleepCategory: opt<ScreeningState['sleepCategory']>(
+      d.sleepScore !== null && d.sleepScore !== undefined ? d.sleepCategory : null
+    ),
     stressScore: n(d.stressScore),
-    stressCategory: opt<ScreeningState['stressCategory']>(d.stressScore ? d.stressCategory : null),
+    stressCategory: opt<ScreeningState['stressCategory']>(
+      d.stressScore !== null && d.stressScore !== undefined ? d.stressCategory : null
+    ),
     familyHistory: d.familyHistory as boolean | null,
     medicalHistory: d.medicalHistory as boolean | null,
     smokingCurrent: d.smokingCurrent as boolean | null,

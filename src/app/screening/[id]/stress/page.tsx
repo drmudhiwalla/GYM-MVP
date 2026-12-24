@@ -3,26 +3,21 @@
 import { use, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Footer from '@/components/Footer';
-import ValidationModal from '@/components/ValidationModal';
 import { useScreening, patchScreening } from '@/lib/screening-api';
 import { stressQuestions, stressOptions, calculateStressScore } from '@/lib/stress';
-import { classifyStress, categoryColors } from '@/lib/classification';
-import { Category } from '@/lib/types';
+import { calculateFinalCategory, classifyStress } from '@/lib/classification';
 
 export default function ScreeningStress({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const { screening, loading } = useScreening(id);
 
+  const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number | null>>({
     q1: null, q2: null, q3: null, q4: null,
   });
-  const [showResult, setShowResult] = useState(false);
-  const [score, setScore] = useState(0);
-  const [category, setCategory] = useState<Category | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [showModal, setShowModal] = useState(false);
-  const [missingFields, setMissingFields] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   if (loading) {
     return (
@@ -46,161 +41,159 @@ export default function ScreeningStress({ params }: { params: Promise<{ id: stri
     );
   }
 
+  const isLastStep = step === stressQuestions.length - 1;
+
   const handleSelect = (qId: string, value: number) => {
+    if (saving) return;
+    setError('');
     setAnswers((prev) => ({ ...prev, [qId]: value }));
-    setErrors((prev) => ({ ...prev, [qId]: '' }));
   };
 
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    const missing: string[] = [];
-    stressQuestions.forEach((q, idx) => {
-      if (answers[q.id] === null) {
-        errs[q.id] = 'Please select an answer';
-        missing.push(`Question ${idx + 1}`);
-      }
-    });
-    setErrors(errs);
-    if (missing.length > 0) {
-      setMissingFields(missing);
-      setShowModal(true);
+  const handleBack = () => {
+    if (saving) return;
+    setError('');
+    if (step === 0) {
+      router.push(`/screening/${id}/sleep`);
+    } else {
+      setStep(step - 1);
     }
-    return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (!validate()) return;
-    const stressScore = calculateStressScore({
-      q1: answers.q1!,
-      q2: answers.q2!,
-      q3: answers.q3!,
-      q4: answers.q4!,
-    });
-    const cat = classifyStress(stressScore);
-    setScore(stressScore);
-    setCategory(cat);
-    setShowResult(true);
-  };
-
-  const handleContinue = async () => {
-    if (category) {
-      try {
-        await patchScreening(id, { stressScore: score, stressCategory: category });
-      } catch {
-        alert('Could not save stress score. Please try again.');
-        return;
-      }
+  const handleNext = () => {
+    if (saving) return;
+    if (answers[stressQuestions[step].id] === null) {
+      setError('Please select an answer before continuing.');
+      return;
     }
-    router.push(`/screening/${id}/stress/completed`);
+    setError('');
+    setStep((s) => Math.min(s + 1, stressQuestions.length - 1));
   };
 
-  if (showResult && category) {
-    const colors = categoryColors[category];
-    return (
-      <div className="form-wrapper">
-        <div className="form-container" style={{ textAlign: 'center' }}>
-          <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Decode Your Stress Level</h2>
-          <p style={{ fontSize: 16, fontWeight: 600, color: '#334155', marginBottom: 4 }}>अपने तनाव स्तर को जानिए</p>
-          <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24 }}>Perceived Stress Scale (PSS-4)</p>
+  const handleSave = async () => {
+    if (saving) return;
+    const { q1, q2, q3, q4 } = answers;
+    if (q1 === null || q2 === null || q3 === null || q4 === null) {
+      setError('Please answer this question before saving.');
+      return;
+    }
 
-          <div
-            className="global-score-circle"
-            style={{ background: colors.bg, border: `3px solid ${colors.border}`, margin: '0 auto 24px' }}
-          >
-            <div style={{ fontSize: 42, fontWeight: 800, color: colors.text, lineHeight: 1 }}>
-              {score}
-            </div>
-            <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>/ 16</div>
-          </div>
+    const stressScore = calculateStressScore({ q1, q2, q3, q4 });
+    const stressCategory = classifyStress(stressScore);
+    const payload: Record<string, unknown> = {
+      stressScore,
+      stressCategory,
+    };
 
-          <div
-            style={{
-              display: 'inline-block', padding: '10px 20px', borderRadius: 10,
-              background: colors.bg, color: colors.text, fontWeight: 600, fontSize: 15,
-              marginBottom: 28,
-            }}
-          >
-            {category === 'GREEN' && 'Low Stress — कम तनाव'}
-            {category === 'YELLOW' && 'Moderate Stress — मध्यम तनाव'}
-            {category === 'RED' && 'High Stress — उच्च तनाव'}
-          </div>
+    if (screening.bpCategory && screening.bmiCategory && screening.sleepCategory) {
+      payload.finalCategory = calculateFinalCategory({
+        bpCategory: screening.bpCategory,
+        bmiCategory: screening.bmiCategory,
+        sleepCategory: screening.sleepCategory,
+        stressCategory,
+        medicalHistory: screening.medicalHistory,
+        familyHistory: screening.familyHistory,
+      });
+      payload.status = 'COMPLETED';
+    }
 
-          <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 20, lineHeight: 1.6 }}>
-            <strong>Scoring:</strong> 0–4 Low &nbsp;|&nbsp; 5–7 Moderate &nbsp;|&nbsp; 8–16 High
-            <br />
-            Questions 2 &amp; 3 are reverse scored (higher confidence = lower stress).
-          </div>
+    setSaving(true);
+    setError('');
+    try {
+      await patchScreening(id, payload);
+      router.push(`/screening/${id}/stress/completed`);
+    } catch {
+      setSaving(false);
+      setError('Could not save your responses. Please try again.');
+    }
+  };
 
-          <button className="score-btn" onClick={handleContinue}>Continue &rarr;</button>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
+  const currentQ = stressQuestions[step];
+  const currentVal = answers[currentQ.id];
+  const pct = ((step + 1) / stressQuestions.length) * 100;
 
   return (
     <div className="form-wrapper">
       <div className="form-container">
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>Screening ID: {id}</div>
-          <div className="progress-bar">
-            <div className="progress-step done" />
-            <div className="progress-step active" />
-            <div className="progress-step" />
+        <div className="assess-top">
+          <div className="assess-meta-row">
+            <span>🧠 <strong>Stress Check</strong> · Step 2 of 2</span>
+            <span>Question {step + 1} of {stressQuestions.length}</span>
           </div>
-          <div className="page-indicator">Step <span>2</span> of 3</div>
+          <div className="assess-sub-bar">
+            <div className="assess-sub-fill" style={{ width: `${pct}%` }} />
+          </div>
         </div>
 
-        <div className="intro-section" style={{ marginBottom: 28 }}>
-          <div className="intro-icon">🧠</div>
-          <h2>Decode Your Stress Level</h2>
-          <div className="hindi-title">अपने तनाव स्तर को जानिए</div>
-          <p style={{ marginBottom: 8 }}>Simple &amp; Quick 4-Question Assessment.</p>
-          <p style={{ marginBottom: 8 }}>Each level contains one simple challenge — answer honestly, the answer that comes to your mind instantly.</p>
-          <p className="hindi-desc" style={{ marginBottom: 4 }}>केवल 4 प्रश्नों का सरल उपाय, अपने तनाव स्तर जानिए।</p>
-          <p className="hindi-desc" style={{ marginBottom: 4 }}>हर स्तर पर एक सरल प्रश्न होगा। उत्तर सबसे पहले आपके मन में आए, वही चुनें।</p>
-          <p className="hindi-desc">यहाँ कोई सही या गलत उत्तर नहीं है।</p>
-        </div>
+        <div key={currentQ.id} className="assess-step-card">
+          <div className="assess-q-title" style={{ fontSize: 17, marginBottom: 6 }}>
+            {currentQ.en}
+          </div>
+          <div className="assess-q-hint" style={{ marginBottom: 16 }}>
+            Tap the first answer that comes to mind.
+          </div>
 
-        {stressQuestions.map((q, idx) => (
-          <div key={q.id} className="field-group">
-            <div className="field-label">
-              Question {idx + 1}:
-            </div>
-            <p style={{ fontSize: 14, color: '#475569', marginBottom: 8, lineHeight: 1.6, fontWeight: 500 }}>
-              {q.en}
-            </p>
-            <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 12, lineHeight: 1.6 }}>
-              {q.hi}
-            </p>
-            <div className="radio-group">
-              {stressOptions.map((opt) => (
-                <label key={opt.value} className="radio-option">
-                  <input
-                    type="radio"
-                    name={q.id}
-                    value={opt.value}
-                    checked={answers[q.id] === opt.value}
-                    onChange={() => handleSelect(q.id, opt.value)}
-                  />
-                  <span className="radio-circle" />
-                  <span className="radio-label">
-                    {opt.en} <span className="hindi-option">{opt.hi}</span>
+          <div className="assess-option-list">
+            {stressOptions.map((opt) => {
+              const selected = currentVal === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`assess-option-card ${selected ? 'selected' : ''}`}
+                  onClick={() => handleSelect(currentQ.id, opt.value)}
+                  disabled={saving}
+                >
+                  <span className="assess-option-left">
+                    <span className="assess-dots" aria-hidden="true">
+                      {[0, 1, 2, 3, 4].map((dotIdx) => (
+                        <span key={dotIdx} className={`assess-dot ${dotIdx <= opt.value ? 'filled' : ''}`} />
+                      ))}
+                    </span>
+                    <span>{opt.en}</span>
                   </span>
-                </label>
-              ))}
-            </div>
-            {errors[q.id] && <div className="error-msg show">{errors[q.id]}</div>}
+                  <span className="assess-check" aria-hidden="true">
+                    {selected && (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        ))}
+        </div>
 
-        <div className="btn-row">
-          <button className="btn btn-back" onClick={() => router.push(`/screening/${id}/sleep`)}>&larr; Back</button>
-          <button className="btn btn-submit" onClick={handleSubmit}>Submit</button>
+        {error && <div className="assess-inline-error">{error}</div>}
+
+        <div className="btn-row" style={{ marginTop: 22 }}>
+          <button type="button" className="btn btn-back" onClick={handleBack} disabled={saving}>
+            ← Back
+          </button>
+          {isLastStep ? (
+            <button
+              type="button"
+              className="btn btn-submit"
+              onClick={handleSave}
+              disabled={saving || currentVal === null}
+              style={{ opacity: saving || currentVal === null ? 0.55 : 1 }}
+            >
+              {saving ? 'Saving...' : 'Save & Finish →'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-next"
+              onClick={handleNext}
+              disabled={currentVal === null}
+              style={{ opacity: currentVal === null ? 0.55 : 1 }}
+            >
+              Next →
+            </button>
+          )}
         </div>
       </div>
       <Footer />
-      <ValidationModal isOpen={showModal} onClose={() => setShowModal(false)} missingFields={missingFields} />
     </div>
   );
 }

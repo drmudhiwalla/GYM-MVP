@@ -22,7 +22,8 @@ export default function Logo() {
     pathname === '/' ||
     pathname === '/registered' ||
     pathname === '/gym/dashboard' ||
-    pathname === '/gym/login'
+    pathname === '/gym/login' ||
+    pathname.startsWith('/screening')
   ) {
     return null;
   }

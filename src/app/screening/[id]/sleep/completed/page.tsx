@@ -32,34 +32,27 @@ export default function SleepCompleted({ params }: { params: Promise<{ id: strin
     );
   }
 
+  const stressDone = !!screening.stressCategory;
+
   return (
     <div className="form-wrapper">
       <div className="form-container" style={{ textAlign: 'center' }}>
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>Screening ID: {id}</div>
-          <div className="progress-bar">
-            <div className="progress-step done" />
-            <div className="progress-step" />
-            <div className="progress-step" />
-          </div>
-          <div className="page-indicator">Step <span>1</span> of 3</div>
-        </div>
-
-        <div style={{ fontSize: 64, marginBottom: 16 }}>✅</div>
-        <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Sleep Assessment Completed!</h2>
-        <p style={{ fontSize: 14, color: '#64748b', marginBottom: 8, lineHeight: 1.7 }}>
-          Your sleep quality score: <strong>{screening.sleepScore} / 15</strong> — <strong>{screening.sleepCategory}</strong>
-        </p>
-        <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 32, lineHeight: 1.7 }}>
-          आपकी नींद गुणवत्ता स्कोर: <strong>{screening.sleepScore} / 15</strong> — <strong>{screening.sleepCategory}</strong>
+        <div style={{ fontSize: 56, marginBottom: 14 }}>✅</div>
+        <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
+          Sleep Assessment Saved!
+        </h2>
+        <p style={{ fontSize: 14, color: '#64748b', marginBottom: 28, lineHeight: 1.65 }}>
+          {stressDone
+            ? 'Thank you! Both your Sleep and Stress responses have been saved.'
+            : 'Just 1 quick step left — Stress Check (~2 min).'}
         </p>
 
         <button
           className="btn btn-next"
-          style={{ width: '100%', padding: '14px 32px', fontSize: 16 }}
-          onClick={() => router.push(`/screening/${id}/stress`)}
+          style={{ width: '100%' }}
+          onClick={() => router.push(stressDone ? `/screening/${id}/stress/completed` : `/screening/${id}/stress`)}
         >
-          Continue to Stress Assessment &rarr;
+          {stressDone ? 'Done →' : 'Continue to Stress Check →'}
         </button>
       </div>
       <Footer />
