@@ -14,10 +14,7 @@ function mapScreening(d: Record<string, unknown>): ScreeningState {
     name: (d.name as string) || '',
     age: n(d.age),
     gender: (d.gender as string) || '',
-    workingStatus: (d.workingStatus as string) || '',
-    consent1: Boolean(d.consent1),
-    consent2: Boolean(d.consent2),
-    consent3: Boolean(d.consent3),
+    consentGiven: Boolean(d.consentGiven),
     bpSystolic: n(d.bpSystolic),
     bpDiastolic: n(d.bpDiastolic),
     bpCategory: opt<ScreeningState['bpCategory']>(d.bpCategory),
@@ -36,11 +33,6 @@ function mapScreening(d: Record<string, unknown>): ScreeningState {
     stressCategory: opt<ScreeningState['stressCategory']>(
       d.stressScore !== null && d.stressScore !== undefined ? d.stressCategory : null
     ),
-    familyHistory: d.familyHistory as boolean | null,
-    medicalHistory: d.medicalHistory as boolean | null,
-    smokingCurrent: d.smokingCurrent as boolean | null,
-    smokingPast: d.smokingPast as boolean | null,
-    smokingCategory: opt<ScreeningState['smokingCategory']>(d.smokingCategory),
     finalCategory: opt<ScreeningState['finalCategory']>(d.finalCategory),
   };
 }

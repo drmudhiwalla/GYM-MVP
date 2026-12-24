@@ -151,7 +151,15 @@ export default function ScreeningSleep({ params }: { params: Promise<{ id: strin
 
     setSaving(true);
     try {
-      await patchScreening(id, { sleepScore: res.globalScore, sleepCategory: cat });
+      await patchScreening(id, {
+        sleepScore: res.globalScore,
+        sleepCategory: cat,
+        sleepAnswers: {
+          ...answers,
+          timeInBedHrs: timeInBed,
+          components: res.components,
+        },
+      });
       router.push(`/screening/${id}/sleep/completed`);
     } catch {
       setSaving(false);

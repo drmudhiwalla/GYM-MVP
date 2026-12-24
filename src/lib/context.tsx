@@ -13,10 +13,7 @@ export interface ScreeningState {
   name: string;
   age: number;
   gender: string;
-  workingStatus: string;
-  consent1: boolean;
-  consent2: boolean;
-  consent3: boolean;
+  consentGiven: boolean;
 
   bpSystolic: number;
   bpDiastolic: number;
@@ -37,13 +34,6 @@ export interface ScreeningState {
   stressScore: number;
   stressCategory: Category | null;
 
-  familyHistory: boolean | null;
-  medicalHistory: boolean | null;
-
-  smokingCurrent: boolean | null;
-  smokingPast: boolean | null;
-  smokingCategory: Category | null;
-
   finalCategory: Category | null;
 }
 
@@ -56,10 +46,7 @@ function createInitialState(): ScreeningState {
     name: '',
     age: 0,
     gender: '',
-    workingStatus: '',
-    consent1: false,
-    consent2: false,
-    consent3: false,
+    consentGiven: false,
     bpSystolic: 0,
     bpDiastolic: 0,
     bpCategory: null,
@@ -74,11 +61,6 @@ function createInitialState(): ScreeningState {
     sleepCategory: null,
     stressScore: 0,
     stressCategory: null,
-    familyHistory: null,
-    medicalHistory: null,
-    smokingCurrent: null,
-    smokingPast: null,
-    smokingCategory: null,
     finalCategory: null,
   };
 }

@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:setup": "node --no-warnings --env-file-if-exists=.env scripts/db-setup.ts",
+    "db:status": "node --no-warnings --env-file-if-exists=.env scripts/db-setup.ts --status",
+    "db:seed": "node --no-warnings --env-file-if-exists=.env scripts/db-setup.ts --seed-sample",
+    "db:reset": "node --no-warnings --env-file-if-exists=.env scripts/db-setup.ts --reset"
   },
   "dependencies": {
     "html2canvas": "^1.4.1",

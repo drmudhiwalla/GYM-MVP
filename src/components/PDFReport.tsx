@@ -308,46 +308,14 @@ export default function PDFReport({ state }: PDFReportProps) {
     y += cardH + 8;
 
     // ── Screened factors ──
-    const smokingValue =
-      state.smokingCurrent ? 'Current smoker'
-      : state.smokingPast ? 'Former smoker'
-      : 'Never smoked';
-    const smokingCat = (state.smokingCategory ?? 'GREEN') as Category;
-    const smokingDesc =
-      smokingCat === 'RED' ? 'Currently smoking — cessation support advised.'
-      : smokingCat === 'YELLOW' ? 'Former smoker — relapse risk, stay supported.'
-      : 'Never smoked. Excellent.';
-
     const factors = [
       { name: 'Blood Pressure', value: `${state.bpSystolic} / ${state.bpDiastolic} mmHg`, cat: state.bpCategory!, pct: clamp((bpSys - 80) / 100), min: '80 mmHg', max: '180 mmHg', desc: descFor('bp') },
       { name: 'Body Mass Index', value: `${bmi} kg/m²`, cat: state.bmiCategory!, pct: clamp((bmi - 15) / 20), min: '15', max: '35 kg/m²', desc: descFor('bmi') },
       { name: 'Sleep Quality', value: `${sleep} / 15`, cat: state.sleepCategory!, pct: clamp(sleep / 15), min: '0', max: '15', desc: descFor('sleep') },
       { name: 'Stress Level', value: `${stress} / 16`, cat: state.stressCategory!, pct: clamp(stress / 16), min: '0', max: '16', desc: descFor('stress') },
-      ...(state.familyHistory !== null && state.familyHistory !== undefined
-        ? [{
-            name: 'Family History',
-            value: state.familyHistory ? 'Yes' : 'No',
-            cat: (state.familyHistory ? 'YELLOW' : 'GREEN') as Category,
-            pct: 0,
-            min: '',
-            max: '',
-            desc: state.familyHistory ? 'Relevant family factors noted — stay vigilant.' : 'No notable family factors reported.',
-          }]
-        : []),
-      ...(state.smokingCategory
-        ? [{
-            name: 'Smoking',
-            value: smokingValue,
-            cat: smokingCat,
-            pct: 0,
-            min: '',
-            max: '',
-            desc: smokingDesc,
-          }]
-        : []),
     ];
 
-    sectionTitle(pdf, y, w, 'Screened Factors', `${factors.length} PARAMETERS`);
+    sectionTitle(pdf, y, w, 'Screened Factors', '4 PARAMETERS');
     y += 5;
 
     const cols = 4;

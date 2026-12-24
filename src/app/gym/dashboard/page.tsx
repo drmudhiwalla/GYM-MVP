@@ -94,6 +94,7 @@ export default function GymDashboard() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const [members, setMembers] = useState<Member[]>([]);
+  const [gymSlug, setGymSlug] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<DashboardTab>('ENQUIRIES');
@@ -139,6 +140,7 @@ export default function GymDashboard() {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) setMembers(data.data as Member[]);
+        if (typeof data.gymSlug === 'string') setGymSlug(data.gymSlug);
       })
       .catch(() => {
         if (isManual) showToast('Could not refresh enquiries.', 'error');
@@ -214,7 +216,9 @@ export default function GymDashboard() {
   };
 
   const handleCopyRegLink = async () => {
-    const url = `${window.location.origin}/`;
+    const url = gymSlug
+      ? `${window.location.origin}/?gym=${encodeURIComponent(gymSlug)}`
+      : `${window.location.origin}/`;
     try {
       await navigator.clipboard.writeText(url);
       showToast('Enquiry form link copied! Share with walk-ins.', 'success');
@@ -223,7 +227,10 @@ export default function GymDashboard() {
     }
   };
 
-  const sendPart2WhatsApp = async (m: Pick<Member, 'name' | 'screeningId' | 'whatsappNumber'>) => {
+  const sendPart2WhatsApp = async (
+    m: Pick<Member, 'name' | 'screeningId' | 'whatsappNumber'>,
+    isResend = false
+  ) => {
     const part2Link = `${window.location.origin}/screening/${m.screeningId}`;
     const fallbackMessage = `Hi ${m.name}! Your gym health screening (ID: ${m.screeningId}) is ready. Please complete your quick Sleep & Stress assessments here: ${part2Link}`;
 
@@ -232,6 +239,8 @@ export default function GymDashboard() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         to: m.whatsappNumber,
+        screeningId: m.screeningId,
+        messageType: isResend ? 'assessment_resend' : 'assessment_link',
         templateName: 'gymmvp',
         variables: [m.name, m.screeningId, part2Link],
         fallbackMessage,
@@ -258,7 +267,7 @@ export default function GymDashboard() {
   const handleResendLink = async (m: Member) => {
     setResending(m.screeningId);
     try {
-      await sendPart2WhatsApp(m);
+      await sendPart2WhatsApp(m, true);
     } catch {
       showToast('Failed to send WhatsApp link. Try again.', 'error');
     }
@@ -1248,6 +1257,26 @@ export default function GymDashboard() {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="gym-btn whatsapp-solid grow"
+                    onClick={() => {
+                      fetch('/api/proposals', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        keepalive: true,
+                        body: JSON.stringify({
+                          screeningId: plan.screeningId,
+                          bundleTitle: bundle.title,
+                          tierLabel: bundle.tierLabel,
+                          tierTone: bundle.tierTone,
+                          selectedServices: pickedServices.map((s) => ({
+                            name: s.name,
+                            tier: s.tier ?? 'Core',
+                            frequency: s.frequency,
+                            duration: s.duration,
+                          })),
+                          sentVia: 'whatsapp_link',
+                        }),
+                      }).catch(() => {});
+                    }}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />

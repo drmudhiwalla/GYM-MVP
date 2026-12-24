@@ -11,8 +11,6 @@ import {
   IconScale,
   IconMoon,
   IconBrain,
-  IconUsers,
-  IconSmoke,
   IconRuler,
   IconDumbbell,
 } from '@/components/ReportIcons';
@@ -145,11 +143,6 @@ export default function ScreeningResults({ params }: { params: Promise<{ id: str
   const sleep = screening.sleepScore ?? 0;
   const stress = screening.stressScore ?? 0;
 
-  const smokingValue =
-    screening.smokingCurrent ? 'Current smoker'
-    : screening.smokingPast ? 'Former smoker'
-    : 'Never smoked';
-
   const factorCards = [
     {
       icon: <IconHeartPulse />,
@@ -187,28 +180,6 @@ export default function ScreeningResults({ params }: { params: Promise<{ id: str
       unit: '/ 16',
       cat: screening.stressCategory!,
     },
-    ...(screening.familyHistory !== null && screening.familyHistory !== undefined
-      ? [{
-          icon: <IconUsers />,
-          bg: '#DCFCE7',
-          fg: '#16A34A',
-          name: 'Family History',
-          value: screening.familyHistory ? 'Present' : 'None',
-          unit: '',
-          cat: (screening.familyHistory ? 'YELLOW' : 'GREEN') as Category,
-        }]
-      : []),
-    ...(screening.smokingCategory
-      ? [{
-          icon: <IconSmoke />,
-          bg: '#FCE7F3',
-          fg: '#DB2777',
-          name: 'Smoking',
-          value: smokingValue,
-          unit: '',
-          cat: screening.smokingCategory,
-        }]
-      : []),
   ];
 
   const recommendations: string[] = [];

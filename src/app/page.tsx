@@ -39,6 +39,10 @@ export default function HomePage() {
     setLoading(true);
 
     const screeningId = generateScreeningId();
+    const gymSlug =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('gym')?.trim() || undefined
+        : undefined;
 
     try {
       const res = await fetch('/api/screening', {
@@ -46,14 +50,12 @@ export default function HomePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           screeningId,
+          gymSlug,
           name: name.trim(),
           age: parseInt(age),
           gender,
           whatsappNumber: whatsapp.trim(),
-          workingStatus: '',
-          consent1: consent,
-          consent2: consent,
-          consent3: consent,
+          consentGiven: consent,
           status: 'REGISTERED',
         }),
       });

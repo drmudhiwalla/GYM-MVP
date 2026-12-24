@@ -82,6 +82,7 @@ export default function ScreeningStress({ params }: { params: Promise<{ id: stri
     const payload: Record<string, unknown> = {
       stressScore,
       stressCategory,
+      stressAnswers: { q1, q2, q3, q4 },
     };
 
     if (screening.bpCategory && screening.bmiCategory && screening.sleepCategory) {
@@ -90,8 +91,6 @@ export default function ScreeningStress({ params }: { params: Promise<{ id: stri
         bmiCategory: screening.bmiCategory,
         sleepCategory: screening.sleepCategory,
         stressCategory,
-        medicalHistory: screening.medicalHistory,
-        familyHistory: screening.familyHistory,
       });
       payload.status = 'COMPLETED';
     }

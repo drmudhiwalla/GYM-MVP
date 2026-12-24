@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import { UniqueConstraintError } from 'sequelize';
-import { getDb } from '@/lib/db';
+import { Op, UniqueConstraintError } from 'sequelize';
+import { getDb, recordAuditLog } from '@/lib/db';
 import { requireRole } from '@/lib/authz';
+import { normalizePhoneDigits } from '@/lib/phone';
 
-// POST /api/screening - Save screening data (public, Part 1 flow)
+// POST /api/screening - Register a walk-in enquiry & create/link Member profile (public)
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -27,24 +28,123 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid age' }, { status: 400 });
     }
 
-    const { Screening } = await getDb();
+    const db = await getDb();
+    const { sequelize, Gym, Member, Screening } = db;
 
-    // Public registration only creates a REGISTERED/PARTIAL record with registration data.
-    // Measurements and results can only be written later through PATCH (role-checked).
-    const screening = await Screening.create({
-      screeningId: body.screeningId,
-      whatsappNumber: String(body.whatsappNumber),
-      name: String(body.name),
-      age,
-      gender: String(body.gender),
-      workingStatus: body.workingStatus || '',
-      consent1: !!body.consent1,
-      consent2: !!body.consent2,
-      consent3: !!body.consent3,
-      status: body.status === 'PARTIAL' ? 'PARTIAL' : 'REGISTERED',
+    // Resolve optional partner gym via `gymSlug` (e.g. /?gym=apex-gym) or `gymId`
+    let gymId: string | null = null;
+    if (typeof body.gymSlug === 'string' && body.gymSlug.trim()) {
+      const gym = await Gym.findOne({
+        where: { slug: body.gymSlug.trim().toLowerCase(), isActive: true },
+      });
+      if (gym) gymId = gym.get('id') as string;
+    } else if (typeof body.gymId === 'string' && body.gymId.trim()) {
+      const gym = await Gym.findOne({
+        where: { id: body.gymId.trim(), isActive: true },
+      });
+      if (gym) gymId = gym.get('id') as string;
+    }
+
+    const name = String(body.name).trim();
+    const whatsappNumber = String(body.whatsappNumber).trim();
+    const phoneNormalized = normalizePhoneDigits(whatsappNumber);
+    const gender = String(body.gender).trim();
+    const consentGiven = Boolean(body.consentGiven ?? body.consent1);
+    const now = new Date();
+
+    const screening = await sequelize.transaction(async (transaction) => {
+      // Upsert normalized master Member profile so repeat screenings link cleanly over time
+      let member = phoneNormalized
+        ? await Member.findOne({
+            where: {
+              phoneNormalized,
+              ...(gymId ? { gymId } : {}),
+            },
+            transaction,
+          })
+        : null;
+
+      let screeningNumber = 1;
+
+      if (!member) {
+        member = await Member.create(
+          {
+            gymId,
+            name,
+            whatsappNumber,
+            phoneNormalized: phoneNormalized || whatsappNumber.slice(0, 20),
+            age,
+            gender,
+            leadStatus: 'enquiry',
+            leadSource: gymId ? 'qr_link' : 'walk_in',
+            consentGiven,
+            consentAt: consentGiven ? now : null,
+            totalScreenings: 1,
+            latestScreeningCode: body.screeningId,
+            lastScreenedAt: now,
+          },
+          { transaction }
+        );
+      } else {
+        const previousCount = await Screening.count({
+          where: { memberId: member.get('id') as string },
+          transaction,
+        });
+        screeningNumber = previousCount + 1;
+        await member.update(
+          {
+            name,
+            age,
+            gender,
+            whatsappNumber,
+            ...(gymId && !member.get('gymId') ? { gymId } : {}),
+            consentGiven: consentGiven || Boolean(member.get('consentGiven')),
+            ...(consentGiven && !member.get('consentAt') ? { consentAt: now } : {}),
+            totalScreenings: screeningNumber,
+            latestScreeningCode: body.screeningId,
+            lastScreenedAt: now,
+          },
+          { transaction }
+        );
+      }
+
+      return Screening.create(
+        {
+          screeningId: body.screeningId,
+          gymId: gymId ?? ((member.get('gymId') as string | null) ?? null),
+          memberId: member.get('id') as string,
+          screeningNumber,
+          whatsappNumber,
+          phoneNormalized: phoneNormalized || whatsappNumber.slice(0, 20),
+          name,
+          age,
+          gender,
+          consentGiven,
+          consentAt: consentGiven ? now : null,
+          status: body.status === 'PARTIAL' ? 'PARTIAL' : 'REGISTERED',
+        },
+        { transaction }
+      );
     });
 
-    return NextResponse.json({ success: true, id: screening.get('id') });
+    await recordAuditLog(db, {
+      gymId,
+      actorRole: 'candidate',
+      action: 'screening.registered',
+      entityType: 'screening',
+      entityId: body.screeningId,
+      metadata: {
+        memberId: screening.get('memberId'),
+        screeningNumber: screening.get('screeningNumber'),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      id: screening.get('id'),
+      memberId: screening.get('memberId'),
+      screeningNumber: screening.get('screeningNumber'),
+    });
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
       return NextResponse.json({ error: 'This screening ID is already registered' }, { status: 409 });
@@ -54,7 +154,7 @@ export async function POST(request: Request) {
   }
 }
 
-// DELETE /api/screening - Bulk delete screenings (admin, staff)
+// DELETE /api/screening - Bulk soft-delete screenings (admin, staff)
 export async function DELETE(request: Request) {
   try {
     const guard = await requireRole('admin', 'staff');
@@ -65,8 +165,18 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'No IDs provided' }, { status: 400 });
     }
 
-    const { Screening } = await getDb();
-    await Screening.destroy({ where: { screeningId: ids.map(String) } });
+    const db = await getDb();
+    const targetIds = ids.map(String);
+    await db.Screening.destroy({ where: { screeningId: targetIds } });
+
+    await recordAuditLog(db, {
+      actorUserId: guard.userId,
+      actorRole: guard.role,
+      action: 'screening.bulk_deleted',
+      entityType: 'screening',
+      entityId: targetIds[0],
+      metadata: { count: targetIds.length, screeningIds: targetIds },
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -75,16 +185,32 @@ export async function DELETE(request: Request) {
   }
 }
 
-// GET /api/screening - List all screenings (admin, staff, gym)
+// GET /api/screening - List screenings (scoped to tenant gym for `gym` role; all for `admin`/`staff`)
 export async function GET() {
   try {
     const guard = await requireRole('admin', 'staff', 'gym');
     if (!guard.ok) return guard.response;
 
-    const { Screening } = await getDb();
-    const screenings = await Screening.findAll({ order: [['createdAt', 'DESC']] });
+    const { Gym, Screening } = await getDb();
 
-    return NextResponse.json({ success: true, data: screenings });
+    let gymSlug: string | null = null;
+    if (guard.role === 'gym' && guard.gymId) {
+      const gym = await Gym.findByPk(guard.gymId);
+      gymSlug = (gym?.get('slug') as string | undefined) ?? null;
+    }
+
+    // Gyms see their own enquiries plus unassigned walk-ins (legacy `/` link without ?gym=slug)
+    const whereClause =
+      guard.role === 'gym' && guard.gymId
+        ? { [Op.or]: [{ gymId: guard.gymId }, { gymId: null }] }
+        : undefined;
+
+    const screenings = await Screening.findAll({
+      ...(whereClause ? { where: whereClause } : {}),
+      order: [['createdAt', 'DESC']],
+    });
+
+    return NextResponse.json({ success: true, gymSlug, data: screenings });
   } catch (error) {
     console.error('GET /api/screening error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

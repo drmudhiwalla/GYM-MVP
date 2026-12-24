@@ -6,21 +6,21 @@ export interface ScreeningData {
   name: string;
   age: number;
   gender: string;
-  workingStatus: string;
-  consent1: boolean;
-  consent2: boolean;
-  consent3: boolean;
+  consentGiven: boolean;
 
   // Blood Pressure
   bpSystolic: number;
   bpDiastolic: number;
   bpCategory: Category;
 
-  // BMI
+  // BMI & BRI
   heightCm: number;
   weightKg: number;
   bmiValue: number;
   bmiCategory: Category;
+  waistCm: number;
+  briValue: number;
+  briCategory: Category;
 
   // Sleep (B-PSQI)
   sleepScore: number;
@@ -29,15 +29,6 @@ export interface ScreeningData {
   // Stress (PSS-4)
   stressScore: number;
   stressCategory: Category;
-
-  // Family & Medical History
-  familyHistory: boolean;
-  medicalHistory: boolean;
-
-  // Smoking
-  smokingCurrent: boolean;
-  smokingPast: boolean;
-  smokingCategory: Category;
 
   // Final
   finalCategory: Category;

@@ -1,22 +1,22 @@
 import mysql2 from 'mysql2';
 import { Sequelize } from 'sequelize';
-import { defineModels, Models } from './models';
-import { ensureSampleScreenings, ensureSeedUsers } from './seed';
+import { defineModels } from './models.ts';
+import type { Models } from './models.ts';
+import { ensureSampleScreenings, ensureSeedUsers } from './seed.ts';
 
-// Hardcoded defaults when omitted from the environment
 const DB_SSL_DEFAULT = true;
 const DB_SSL_REJECT_UNAUTHORIZED_DEFAULT = false;
 const DB_ALLOW_PUBLIC_KEY_RETRIEVAL_DEFAULT = false;
-const DB_SYNC_ALTER_DEFAULT = false;
+const DB_AUTO_SYNC_DEFAULT = false;
 const DB_LOGGING_DEFAULT = false;
 
-function envBool(name: string, fallback: boolean): boolean {
+export function envBool(name: string, fallback: boolean): boolean {
   const val = process.env[name];
   if (val === undefined || val === '') return fallback;
   return val === 'true';
 }
 
-interface DbConfig {
+export interface DbConfig {
   host: string;
   port: number;
   user: string;
@@ -28,7 +28,7 @@ interface DbConfig {
 }
 
 /** Reads DATABASE_URL (mysql://user:pass@host:3306/db) or DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD. */
-function readConfig(): DbConfig {
+export function readDbConfig(): DbConfig {
   const rejectUnauthorized = envBool('DB_SSL_REJECT_UNAUTHORIZED', DB_SSL_REJECT_UNAUTHORIZED_DEFAULT);
   const url = process.env.DATABASE_URL;
   if (url && /^mysql2?:\/\//i.test(url)) {
@@ -78,7 +78,7 @@ function readConfig(): DbConfig {
   };
 }
 
-function mysqlConnectionOptions(cfg: DbConfig): Record<string, unknown> {
+export function mysqlConnectionOptions(cfg: DbConfig): Record<string, unknown> {
   const opts: Record<string, unknown> = {};
   if (cfg.useSsl) {
     opts.ssl = { rejectUnauthorized: cfg.rejectUnauthorized };
@@ -89,8 +89,8 @@ function mysqlConnectionOptions(cfg: DbConfig): Record<string, unknown> {
   return opts;
 }
 
-/** Creates the database itself if it does not exist yet (needs CREATE privilege; ignored if not allowed). */
-async function ensureDatabase(cfg: DbConfig) {
+/** Creates the MySQL database itself if it does not exist yet (needs CREATE privilege; ignored if not allowed). */
+export async function ensureDatabase(cfg: DbConfig) {
   try {
     const conn = await mysql2
       .createConnection({
@@ -110,47 +110,82 @@ async function ensureDatabase(cfg: DbConfig) {
   }
 }
 
-interface Db extends Models {
-  sequelize: Sequelize;
-}
-
-const globalForDb = globalThis as unknown as { __gymDb?: Promise<Db> };
-
-async function init(): Promise<Db> {
-  const cfg = readConfig();
-  await ensureDatabase(cfg);
-
+export function createSequelizeInstance(cfg: DbConfig): Sequelize {
   const extra = mysqlConnectionOptions(cfg);
-  const sequelize = new Sequelize(cfg.database, cfg.user, cfg.password, {
+  return new Sequelize(cfg.database, cfg.user, cfg.password, {
     host: cfg.host,
     port: cfg.port,
     dialect: 'mysql',
-    dialectModule: mysql2, // required so the bundler can resolve the driver
+    dialectModule: mysql2,
     dialectOptions: Object.keys(extra).length > 0 ? extra : undefined,
     logging: envBool('DB_LOGGING', DB_LOGGING_DEFAULT) ? console.log : false,
     timezone: '+00:00',
     define: { underscored: true, charset: 'utf8mb4', collate: 'utf8mb4_unicode_ci' },
     pool: { max: 10, min: 0, idle: 10_000, acquire: 30_000 },
   });
+}
 
+export interface Db extends Models {
+  sequelize: Sequelize;
+}
+
+const globalForDb = globalThis as unknown as { __gymDb?: Promise<Db> };
+
+async function init(): Promise<Db> {
+  const cfg = readDbConfig();
+  const sequelize = createSequelizeInstance(cfg);
   const models = defineModels(sequelize);
-  await sequelize.authenticate();
-  // Builds missing tables automatically.
-  await sequelize.sync({ alter: envBool('DB_SYNC_ALTER', DB_SYNC_ALTER_DEFAULT) });
-  await ensureSeedUsers(models);
-  await ensureSampleScreenings(models);
-  console.log(`[db] MySQL ready (${cfg.host}:${cfg.port}/${cfg.database})`);
 
+  await sequelize.authenticate();
+
+  // Schema creation/migration is managed explicitly via `npm run db:setup`.
+  // Set DB_AUTO_SYNC=true only if you explicitly want runtime sync on startup.
+  if (envBool('DB_AUTO_SYNC', DB_AUTO_SYNC_DEFAULT)) {
+    await ensureDatabase(cfg);
+    await sequelize.sync();
+    await ensureSeedUsers(models);
+    await ensureSampleScreenings(models);
+  }
+
+  console.log(`[db] MySQL connected (${cfg.host}:${cfg.port}/${cfg.database})`);
   return { sequelize, ...models };
 }
 
-/** Returns the shared Sequelize instance + models, building the database on first use. */
+/** Returns the shared Sequelize instance + models. */
 export function getDb(): Promise<Db> {
   if (!globalForDb.__gymDb) {
     globalForDb.__gymDb = init().catch((error) => {
-      globalForDb.__gymDb = undefined; // allow a retry on the next request
+      globalForDb.__gymDb = undefined;
       throw error;
     });
   }
   return globalForDb.__gymDb;
+}
+
+/** Non-blocking audit helper so operational logging never breaks a primary API response. */
+export async function recordAuditLog(
+  models: Pick<Models, 'AuditLog'>,
+  entry: {
+    gymId?: string | null;
+    actorUserId?: string | null;
+    actorRole?: string | null;
+    action: string;
+    entityType: string;
+    entityId: string;
+    metadata?: Record<string, unknown> | null;
+  }
+): Promise<void> {
+  try {
+    await models.AuditLog.create({
+      gymId: entry.gymId ?? null,
+      actorUserId: entry.actorUserId ?? null,
+      actorRole: entry.actorRole ?? null,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      metadata: entry.metadata ?? null,
+    });
+  } catch (err) {
+    console.warn('[audit] could not write audit log:', (err as Error).message);
+  }
 }

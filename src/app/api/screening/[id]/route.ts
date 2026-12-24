@@ -1,37 +1,38 @@
 import { NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
-import { currentRole, requireRole } from '@/lib/authz';
+import { getDb, recordAuditLog } from '@/lib/db';
+import { currentActor, requireRole } from '@/lib/authz';
 import { Role } from '@/lib/roles';
 import { calculateFinalCategory } from '@/lib/classification';
+import { normalizePhoneDigits } from '@/lib/phone';
 import { Category } from '@/lib/types';
 
 const MEASUREMENT_FIELDS = [
-  'bpSystolic', 'bpDiastolic', 'bpCategory',
+  'bpSystolic', 'bpDiastolic', 'bpCategory', 'restingHeartRate',
   'heightCm', 'weightKg', 'bmiValue', 'bmiCategory',
-  'waistCm', 'briValue', 'briCategory',
+  'waistCm', 'hipCm', 'briValue', 'briCategory',
+  'bodyFatPct', 'muscleMassKg',
 ];
 
-// Part 2 (candidate self-assessment via the link): sleep & stress assessments
+// Part 2 (candidate self-assessment via the link): sleep & stress assessments (+ raw JSON breakdown)
 const PART2_FIELDS = [
-  'sleepScore', 'sleepCategory',
-  'stressScore', 'stressCategory',
+  'sleepScore', 'sleepCategory', 'sleepAnswers',
+  'stressScore', 'stressCategory', 'stressAnswers',
   'finalCategory', 'status',
 ];
 
-const STAFF_ONLY_FIELDS = ['name', 'age', 'gender', 'whatsappNumber', 'workingStatus', 'status'];
+const STAFF_ONLY_FIELDS = ['name', 'age', 'gender', 'whatsappNumber', 'status'];
 
-/** Which fields each caller may write. Anonymous callers (candidates) only get Part 2 fields. */
 function allowedFields(role: Role | null): string[] {
   if (role === 'admin' || role === 'staff') {
     return [...MEASUREMENT_FIELDS, ...PART2_FIELDS, ...STAFF_ONLY_FIELDS];
   }
-  if (role === 'gym') return [...MEASUREMENT_FIELDS, ...PART2_FIELDS]; // gyms save measurements, LINK_SENT, and desk-assisted assessments
+  if (role === 'gym') return [...MEASUREMENT_FIELDS, ...PART2_FIELDS];
   return PART2_FIELDS;
 }
 
 // GET /api/screening/[id] - Get single screening (public for Part 2 flow)
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -39,7 +40,6 @@ export async function GET(
     const { Screening } = await getDb();
 
     const screening = await Screening.findOne({ where: { screeningId: id } });
-
     if (!screening) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
     }
@@ -51,9 +51,9 @@ export async function GET(
   }
 }
 
-// DELETE /api/screening/[id] - Delete screening (admin, staff)
+// DELETE /api/screening/[id] - Soft-delete screening (admin, staff)
 export async function DELETE(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -61,14 +61,24 @@ export async function DELETE(
     if (!guard.ok) return guard.response;
 
     const { id } = await params;
-    const { Screening } = await getDb();
+    const db = await getDb();
 
-    const existing = await Screening.findOne({ where: { screeningId: id } });
+    const existing = await db.Screening.findOne({ where: { screeningId: id } });
     if (!existing) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
     }
 
+    const gymId = (existing.get('gymId') as string | null) ?? null;
     await existing.destroy();
+
+    await recordAuditLog(db, {
+      gymId,
+      actorUserId: guard.userId,
+      actorRole: guard.role,
+      action: 'screening.deleted',
+      entityType: 'screening',
+      entityId: id,
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -77,10 +87,7 @@ export async function DELETE(
   }
 }
 
-// PATCH /api/screening/[id] - Update screening
-//   admin/staff: measurements, results, details, status
-//   gym:         measurements, Part 2 assessments, LINK_SENT / COMPLETED
-//   anonymous:   Part 2 fields only (candidate link), and only COMPLETED as a status
+// PATCH /api/screening/[id] - Update measurements, assessments & lifecycle status
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -88,7 +95,8 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
-    const role = await currentRole();
+    const actor = await currentActor();
+    const role = actor?.role ?? null;
     const allowed = allowedFields(role);
 
     const updates: Record<string, unknown> = {};
@@ -107,26 +115,54 @@ export async function PATCH(
       return NextResponse.json({ error: 'No updatable fields provided' }, { status: 400 });
     }
 
-    const { Screening } = await getDb();
+    const db = await getDb();
+    const { Member, Screening } = db;
     const existing = await Screening.findOne({ where: { screeningId: id } });
     if (!existing) {
       return NextResponse.json({ error: 'Screening not found' }, { status: 404 });
     }
 
+    const existingGymId = (existing.get('gymId') as string | null) ?? null;
+    // Prevent one partner gym from modifying another partner gym's screening
+    if (role === 'gym' && actor?.gymId && existingGymId && existingGymId !== actor.gymId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Claim unassigned walk-in for the gym that records measurements on it
+    if (role === 'gym' && actor?.gymId && !existingGymId) {
+      updates.gymId = actor.gymId;
+    }
+
     const currentStatus = existing.get('status') as string | undefined;
-    // Never let gym downgrade a LINK_SENT or COMPLETED screening
     if (role === 'gym' && updates.status === 'LINK_SENT' && currentStatus && currentStatus !== 'REGISTERED') {
       delete updates.status;
     }
 
-    // Auto-finalize when both measurements (including BP) and Part 2 assessments are present
+    const now = new Date();
+    const touchedMeasurement = MEASUREMENT_FIELDS.some((f) => f in updates);
+    if (touchedMeasurement) {
+      updates.measuredAt = now;
+      if (actor?.userId) updates.measuredByUserId = actor.userId;
+    }
+    if (updates.status === 'LINK_SENT' && !existing.get('linkSentAt')) {
+      updates.linkSentAt = now;
+    }
+    if ('sleepCategory' in updates && updates.sleepCategory) {
+      updates.sleepCompletedAt = now;
+    }
+    if ('stressCategory' in updates && updates.stressCategory) {
+      updates.stressCompletedAt = now;
+    }
+    if (typeof updates.whatsappNumber === 'string') {
+      updates.phoneNormalized = normalizePhoneDigits(updates.whatsappNumber);
+    }
+
+    // Auto-finalize when vitals (including BP) and Sleep + Stress assessments are all present
     const merged = {
       bpCategory: (updates.bpCategory ?? existing.get('bpCategory')) as Category | null,
       bmiCategory: (updates.bmiCategory ?? existing.get('bmiCategory')) as Category | null,
       sleepCategory: (updates.sleepCategory ?? existing.get('sleepCategory')) as Category | null,
       stressCategory: (updates.stressCategory ?? existing.get('stressCategory')) as Category | null,
-      medicalHistory: (updates.medicalHistory ?? existing.get('medicalHistory')) as boolean | null,
-      familyHistory: (updates.familyHistory ?? existing.get('familyHistory')) as boolean | null,
     };
 
     const canFinalize =
@@ -141,10 +177,11 @@ export async function PATCH(
         bmiCategory: merged.bmiCategory!,
         sleepCategory: merged.sleepCategory!,
         stressCategory: merged.stressCategory!,
-        medicalHistory: merged.medicalHistory,
-        familyHistory: merged.familyHistory,
       });
       updates.status = 'COMPLETED';
+      if (!existing.get('completedAt')) {
+        updates.completedAt = now;
+      }
     }
 
     if (Object.keys(updates).length === 0) {
@@ -152,6 +189,47 @@ export async function PATCH(
     }
 
     await existing.update(updates);
+
+    // Synchronize master Member profile lifecycle & risk summary
+    const memberId = (existing.get('memberId') as string | null) ?? null;
+    if (memberId) {
+      const member = await Member.findByPk(memberId);
+      if (member) {
+        const memberUpdates: Record<string, unknown> = {};
+        if (updates.gymId && !member.get('gymId')) memberUpdates.gymId = updates.gymId;
+        if (typeof updates.name === 'string') memberUpdates.name = updates.name;
+        if (typeof updates.age === 'number') memberUpdates.age = updates.age;
+        if (typeof updates.gender === 'string') memberUpdates.gender = updates.gender;
+        if (typeof updates.whatsappNumber === 'string') {
+          memberUpdates.whatsappNumber = updates.whatsappNumber;
+          memberUpdates.phoneNormalized = updates.phoneNormalized;
+        }
+        if (updates.finalCategory) {
+          memberUpdates.latestRiskCategory = updates.finalCategory;
+        }
+        if (touchedMeasurement && member.get('leadStatus') === 'enquiry') {
+          memberUpdates.leadStatus = 'measured';
+        }
+        if (Object.keys(memberUpdates).length > 0) {
+          await member.update(memberUpdates);
+        }
+      }
+    }
+
+    await recordAuditLog(db, {
+      gymId: ((existing.get('gymId') as string | null) ?? actor?.gymId) ?? null,
+      actorUserId: actor?.userId ?? null,
+      actorRole: role ?? 'candidate',
+      action:
+        updates.status === 'COMPLETED'
+          ? 'screening.completed'
+          : touchedMeasurement
+            ? 'screening.measured'
+            : 'screening.assessed',
+      entityType: 'screening',
+      entityId: id,
+      metadata: { updatedFields: Object.keys(updates) },
+    });
 
     return NextResponse.json({ success: true, data: existing });
   } catch (error) {

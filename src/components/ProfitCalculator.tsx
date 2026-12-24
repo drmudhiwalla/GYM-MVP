@@ -82,6 +82,8 @@ export default function ProfitCalculator({ monthlyEnquiries }: ProfitCalculatorP
   const [showResults, setShowResults] = useState(false);
   const [period, setPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const resultsRef = useRef<HTMLDivElement | null>(null);
+  const hydratedFromDb = useRef(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleCalculate = () => {
     setShowResults(true);
@@ -90,7 +92,41 @@ export default function ProfitCalculator({ monthlyEnquiries }: ProfitCalculatorP
     });
   };
 
-  // Persist changes
+  // Load persisted gym pricing & service catalog from MySQL once on mount
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/gym/settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!alive || !res?.success || !res.data) return;
+        const { gym, services: dbServices } = res.data;
+        if (gym) {
+          if (typeof gym.defaultMembershipFee === 'number') setMembershipFee(gym.defaultMembershipFee);
+          if (typeof gym.expectedJoinPct === 'number') setJoinPct(gym.expectedJoinPct);
+          if (typeof gym.expectedServicePct === 'number') setServiceBuyPct(gym.expectedServicePct);
+        }
+        if (Array.isArray(dbServices) && dbServices.length > 0) {
+          setServices(
+            dbServices.map((s: { id: string; name: string; price: number; enabled: boolean }) => ({
+              id: String(s.id),
+              name: String(s.name),
+              price: Number(s.price) || 0,
+              enabled: Boolean(s.enabled),
+            }))
+          );
+        }
+        hydratedFromDb.current = true;
+      })
+      .catch(() => {
+        hydratedFromDb.current = true;
+      });
+    return () => {
+      alive = false;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, []);
+
+  // Persist changes to localStorage immediately & debounce sync to MySQL
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -100,6 +136,16 @@ export default function ProfitCalculator({ monthlyEnquiries }: ProfitCalculatorP
     } catch {
       // Ignore storage errors
     }
+
+    if (!hydratedFromDb.current) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      fetch('/api/gym/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ membershipFee, joinPct, serviceBuyPct, services }),
+      }).catch(() => {});
+    }, 800);
   }, [membershipFee, joinPct, serviceBuyPct, services]);
 
   const activeServices = useMemo(

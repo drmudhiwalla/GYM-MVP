@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
+import { getDb, recordAuditLog } from '@/lib/db';
+import { ensureGymForUser } from '@/lib/db/seed';
 import { requireRole } from '@/lib/authz';
 import { hashPassword } from '@/lib/password';
 import { isRole } from '@/lib/roles';
@@ -8,9 +9,12 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const publicUser = (u: { get: (k: string) => unknown }) => ({
   id: u.get('id'),
+  gymId: u.get('gymId') ?? null,
   name: u.get('name'),
   email: u.get('email'),
+  phone: u.get('phone') ?? null,
   role: u.get('role'),
+  gymRole: u.get('gymRole') ?? null,
   isActive: u.get('isActive'),
   lastLoginAt: u.get('lastLoginAt'),
   createdAt: u.get('createdAt'),
@@ -24,15 +28,16 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
     const { id } = await params;
     const body = await request.json();
-    const { User } = await getDb();
+    const db = await getDb();
 
-    const user = await User.findByPk(id);
+    const user = await db.User.findByPk(id);
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
     const isSelf = id === guard.userId;
     const updates: Record<string, unknown> = {};
 
     if (typeof body.name === 'string' && body.name.trim()) updates.name = body.name.trim();
+    if (typeof body.phone === 'string') updates.phone = body.phone.trim() || null;
 
     if (body.role !== undefined) {
       if (!isRole(body.role)) return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
@@ -40,6 +45,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
         return NextResponse.json({ error: 'You cannot change your own role' }, { status: 400 });
       }
       updates.role = body.role;
+      if (body.role !== 'gym') {
+        updates.gymId = null;
+        updates.gymRole = null;
+      }
     }
 
     if (body.isActive !== undefined) {
@@ -61,6 +70,20 @@ export async function PATCH(request: Request, { params }: Ctx) {
     }
 
     await user.update(updates);
+    if (user.get('role') === 'gym') {
+      await ensureGymForUser(db, user);
+    }
+
+    await recordAuditLog(db, {
+      gymId: (user.get('gymId') as string | null) ?? null,
+      actorUserId: guard.userId,
+      actorRole: guard.role,
+      action: 'user.updated',
+      entityType: 'user',
+      entityId: id,
+      metadata: { updatedFields: Object.keys(updates).filter((k) => k !== 'passwordHash') },
+    });
+
     return NextResponse.json({ success: true, data: publicUser(user) });
   } catch (error) {
     console.error('PATCH /api/users/[id] error:', error);
@@ -68,7 +91,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
   }
 }
 
-// DELETE /api/users/[id] - remove an account (admin only)
+// DELETE /api/users/[id] - soft-delete an account (admin only)
 export async function DELETE(_request: Request, { params }: Ctx) {
   try {
     const guard = await requireRole('admin');
@@ -79,11 +102,23 @@ export async function DELETE(_request: Request, { params }: Ctx) {
       return NextResponse.json({ error: 'You cannot delete your own account' }, { status: 400 });
     }
 
-    const { User } = await getDb();
-    const user = await User.findByPk(id);
+    const db = await getDb();
+    const user = await db.User.findByPk(id);
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
+    const gymId = (user.get('gymId') as string | null) ?? null;
     await user.destroy();
+
+    await recordAuditLog(db, {
+      gymId,
+      actorUserId: guard.userId,
+      actorRole: guard.role,
+      action: 'user.deleted',
+      entityType: 'user',
+      entityId: id,
+      metadata: { email: user.get('email') },
+    });
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('DELETE /api/users/[id] error:', error);

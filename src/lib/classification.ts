@@ -62,59 +62,34 @@ export function classifyStress(score: number): Category {
   return 'RED';
 }
 
-// ─── Smoking Classification (current + past tobacco use) ──────────────────────
-// Current smoker (Yes + Yes, or Yes + No) → RED
-// Past smoker, not current (No + Yes)      → YELLOW
-// Never smoked (No + No)                   → GREEN
-export function classifySmoking(currentlySmokes: boolean, smokedInPast: boolean): Category {
-  if (currentlySmokes) return 'RED';
-  if (smokedInPast) return 'YELLOW';
-  return 'GREEN';
-}
-
 // ─── Final Category Logic ────────────────────────────────────────────────────
 export function calculateFinalCategory(params: {
   bpCategory: Category;
-  medicalHistory?: boolean | null;
-  familyHistory?: boolean | null;
   bmiCategory: Category;
   sleepCategory: Category;
   stressCategory: Category;
 }): Category {
-  const {
-    bpCategory,
-    medicalHistory,
-    familyHistory,
-    bmiCategory,
-    sleepCategory,
-    stressCategory,
-  } = params;
+  const { bpCategory, bmiCategory, sleepCategory, stressCategory } = params;
 
-  // 🔴 RED: BP = Red OR (legacy) Medical History = Yes OR 2 or more Red results among BMI, Sleep, Stress
+  // 🔴 RED: BP = Red OR 2 or more Red results among BMI, Sleep, Stress
   const redCount = [bmiCategory, sleepCategory, stressCategory].filter(
     (c) => c === 'RED'
   ).length;
 
-  if (bpCategory === 'RED' || medicalHistory === true || redCount >= 2) {
+  if (bpCategory === 'RED' || redCount >= 2) {
     return 'RED';
   }
 
-  // 🟡 YELLOW: Does not meet Red criteria, but (legacy) Family History = Yes, OR BP = Yellow,
-  // OR any BMI/Sleep/Stress result is Yellow, OR exactly 1 of BMI/Sleep/Stress is Red
+  // 🟡 YELLOW: BP = Yellow, OR any BMI/Sleep/Stress result is Yellow, OR 1 of BMI/Sleep/Stress is Red
   const yellowCount = [bmiCategory, sleepCategory, stressCategory].filter(
     (c) => c === 'YELLOW'
   ).length;
 
-  if (
-    familyHistory === true ||
-    bpCategory === 'YELLOW' ||
-    yellowCount > 0 ||
-    redCount === 1
-  ) {
+  if (bpCategory === 'YELLOW' || yellowCount > 0 || redCount === 1) {
     return 'YELLOW';
   }
 
-  // 🟢 GREEN: BP Green + BMI Green + Sleep Green + Stress Green (and no legacy history flags)
+  // 🟢 GREEN: BP Green + BMI Green + Sleep Green + Stress Green
   return 'GREEN';
 }
 
