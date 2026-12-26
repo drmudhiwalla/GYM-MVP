@@ -2,17 +2,21 @@
 
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import ProfitCalculator from '@/components/ProfitCalculator';
 import { classifyBP, classifyBMI, calculateBRI } from '@/lib/classification';
 import { Category } from '@/lib/types';
 import {
   hasMeasurements,
   hasBodyMeasurements,
+  hasLifestyleReview,
+  hasAllAssessments,
   needsBp,
   getBpPlan,
   getBmiPlan,
   getBriPlan,
+  getSleepPlan,
+  getStressPlan,
   getAllPlans,
   getServiceKey,
   getDefaultSelectedKeys,
@@ -39,6 +43,11 @@ interface Member {
   waistCm: number | null;
   briValue: number | null;
   briCategory: Category | null;
+  sleepScore: number | null;
+  sleepCategory: Category | null;
+  stressScore: number | null;
+  stressCategory: Category | null;
+  finalCategory: Category | null;
   createdAt: string;
 }
 
@@ -112,21 +121,18 @@ export default function GymDashboard() {
   const [saving, setSaving] = useState(false);
   const [resending, setResending] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const role = session?.user?.role;
 
   const showToast = (message: string, tone: ToastTone = 'success') => {
     setToast({ message, tone });
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3200);
   };
 
   useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
-  }, []);
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/gym/login');
@@ -385,7 +391,7 @@ export default function GymDashboard() {
       };
       setMeasure(null);
       fetchMembers();
-      if (hasMeasurements(saved)) {
+      if (hasMeasurements(saved) || hasLifestyleReview(saved)) {
         openPlan(saved);
       }
     } catch {
@@ -604,6 +610,16 @@ export default function GymDashboard() {
               {/* Desktop Table */}
               <div className="desktop-only gym-table-wrap">
                 <table className="gym-table">
+                  <colgroup>
+                    <col className="gym-col-member" />
+                    <col className="gym-col-date" />
+                    <col className="gym-col-metric" />
+                    <col className="gym-col-metric" />
+                    <col className="gym-col-metric" />
+                    <col className="gym-col-metric" />
+                    <col className="gym-col-metric" />
+                    <col className="gym-col-actions" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Member</th>
@@ -611,6 +627,8 @@ export default function GymDashboard() {
                       <th>BP</th>
                       <th>BMI</th>
                       <th>BRI</th>
+                      <th>Sleep</th>
+                      <th>Stress</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -618,13 +636,19 @@ export default function GymDashboard() {
                     {filtered.map((m) => {
                       const measured = hasMeasurements(m);
                       const bodyDone = hasBodyMeasurements(m);
+                      const lifestyleDone = hasLifestyleReview(m);
+                      const canOpenPlan = measured || lifestyleDone;
                       const bpWaiting = needsBp(m);
-                      const canResend = bodyDone && m.status !== 'COMPLETED';
+                      const canResend = bodyDone && !(m.sleepCategory && m.stressCategory);
                       const avatar = getAvatarTone(m.name);
-                      const cells: { cat: Category | null; plan: ParameterPlan | null }[] = [
+                      const vitalCells: { cat: Category | null; plan: ParameterPlan | null }[] = [
                         { cat: m.bpCategory, plan: getBpPlan(m) },
                         { cat: m.bmiCategory, plan: getBmiPlan(m) },
                         { cat: m.briCategory, plan: getBriPlan(m) },
+                      ];
+                      const lifestyleCells: { cat: Category | null; plan: ParameterPlan | null }[] = [
+                        { cat: m.sleepCategory, plan: getSleepPlan(m) },
+                        { cat: m.stressCategory, plan: getStressPlan(m) },
                       ];
                       return (
                         <tr key={m.id}>
@@ -666,19 +690,35 @@ export default function GymDashboard() {
                               )}
                             </div>
                           </td>
-                          {cells.map((c, i) => (
-                            <td key={i} className="gym-td-center">
+                          {vitalCells.map((c, i) => (
+                            <td key={`v-${i}`} className="gym-td-center">
                               {c.cat ? (
                                 <div className="gym-vital-cell">
                                   <SignalBadge category={c.cat} />
-                                  {measured && c.plan && (
+                                  {c.plan && (
                                     <span className="gym-plan-pill">
-                                      {c.plan.icon} {c.plan.short}
+                                      {c.plan.short}
                                     </span>
                                   )}
                                 </div>
                               ) : i === 0 && bpWaiting ? (
                                 <span className="gym-status-pill info">BP Pending</span>
+                              ) : (
+                                <span className="gym-dash-empty">—</span>
+                              )}
+                            </td>
+                          ))}
+                          {lifestyleCells.map((c, i) => (
+                            <td key={`l-${i}`} className="gym-td-center">
+                              {c.cat && c.plan ? (
+                                <div className="gym-vital-cell">
+                                  <SignalBadge category={c.cat} />
+                                  <span className="gym-plan-pill">
+                                    {c.plan.short}
+                                  </span>
+                                </div>
+                              ) : bodyDone ? (
+                                <span className="gym-status-pill waiting">Awaiting</span>
                               ) : (
                                 <span className="gym-dash-empty">—</span>
                               )}
@@ -693,13 +733,13 @@ export default function GymDashboard() {
                               >
                                 {measured ? 'Edit' : bpWaiting ? 'Add BP' : 'Measure'}
                               </button>
-                              {measured && (
+                              {canOpenPlan && (
                                 <button
                                   type="button"
                                   className="gym-btn violet sm"
                                   onClick={() => openPlan(m)}
                                 >
-                                  View Plan
+                                  {measured ? 'View Plan' : 'Review'}
                                 </button>
                               )}
                               {canResend && (
@@ -719,7 +759,7 @@ export default function GymDashboard() {
                     })}
                     {filtered.length === 0 && (
                       <tr>
-                        <td colSpan={6}>
+                        <td colSpan={8}>
                           <div className="gym-empty-state">
                             <div className="gym-empty-icon">
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -752,14 +792,21 @@ export default function GymDashboard() {
                 {loaded && filtered.map((m) => {
                   const measured = hasMeasurements(m);
                   const bodyDone = hasBodyMeasurements(m);
+                  const lifestyleDone = hasLifestyleReview(m);
+                  const allDone = hasAllAssessments(m);
+                  const canOpenPlan = measured || lifestyleDone;
                   const bpWaiting = needsBp(m);
-                  const canResend = bodyDone && m.status !== 'COMPLETED';
+                  const canResend = bodyDone && !(m.sleepCategory && m.stressCategory);
                   const avatar = getAvatarTone(m.name);
                   const waDirect = getWhatsAppFollowUpUrl(m);
                   const metrics: { name: string; cat: Category | null; plan: ParameterPlan | null }[] = [
                     { name: 'BP', cat: m.bpCategory, plan: getBpPlan(m) },
                     { name: 'BMI', cat: m.bmiCategory, plan: getBmiPlan(m) },
                     { name: 'BRI', cat: m.briCategory, plan: getBriPlan(m) },
+                  ];
+                  const lifestyleMetrics: { name: string; cat: Category | null; plan: ParameterPlan | null }[] = [
+                    { name: 'Sleep', cat: m.sleepCategory, plan: getSleepPlan(m) },
+                    { name: 'Stress', cat: m.stressCategory, plan: getStressPlan(m) },
                   ];
 
                   return (
@@ -772,9 +819,9 @@ export default function GymDashboard() {
                           <h2 className="gym-mc-name" title={m.name}>{m.name}</h2>
                           <div className="gym-mc-meta">
                             <span>{formatShortDate(m.createdAt)}</span>
-                            <span className={`gym-meta-status ${measured ? 'done' : bpWaiting ? 'info' : 'pending'}`}>
+                            <span className={`gym-meta-status ${allDone || measured ? 'done' : bpWaiting ? 'info' : 'pending'}`}>
                               <span className="gym-status-dot" aria-hidden="true" />
-                              {measured ? 'Measured' : bpWaiting ? 'BP Pending' : 'Pending'}
+                              {allDone ? 'Complete' : measured ? 'Measured' : bpWaiting ? 'BP Pending' : 'Pending'}
                             </span>
                           </div>
                         </div>
@@ -793,7 +840,7 @@ export default function GymDashboard() {
                         </a>
                       </div>
 
-                      {bodyDone ? (
+                      {(bodyDone || lifestyleDone) ? (
                         <div className="gym-stats-panel">
                           <div className="gym-vitals-strip">
                             {metrics.map((c) => (
@@ -806,8 +853,23 @@ export default function GymDashboard() {
                                 ) : (
                                   <span className="gym-dash-empty">—</span>
                                 )}
-                                {measured && c.plan && (
-                                  <span className="gym-plan-chip">{c.plan.icon} {c.plan.short}</span>
+                                {c.plan && (
+                                  <span className="gym-plan-chip">{c.plan.short}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                          <div className="gym-lifestyle-strip">
+                            {lifestyleMetrics.map((c) => (
+                              <div key={c.name} className="gym-lifestyle-box">
+                                <span className="gym-mini-label">{c.name}</span>
+                                {c.cat && c.plan ? (
+                                  <>
+                                    <SignalBadge category={c.cat} />
+                                    <span className="gym-plan-chip">{c.plan.short}</span>
+                                  </>
+                                ) : (
+                                  <span className="gym-status-pill waiting">Awaiting</span>
                                 )}
                               </div>
                             ))}
@@ -835,7 +897,7 @@ export default function GymDashboard() {
                           </svg>
                           {measured ? 'Edit' : bpWaiting ? 'Add BP' : 'Measure'}
                         </button>
-                        {measured && (
+                        {canOpenPlan && (
                           <button
                             type="button"
                             onClick={() => openPlan(m)}
@@ -844,7 +906,7 @@ export default function GymDashboard() {
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                             </svg>
-                            View Plan
+                            {measured ? 'View Plan' : 'Review'}
                           </button>
                         )}
                         {canResend && (
@@ -1077,6 +1139,12 @@ export default function GymDashboard() {
       {/* Services Modal (Bottom Sheet on Mobile) */}
       {plan && (() => {
         const plans = getAllPlans(plan);
+        const vitalPlans = plans.filter(
+          (p) => p.parameter === 'BP' || p.parameter === 'BMI' || p.parameter === 'BRI'
+        );
+        const lifestylePlans = plans.filter(
+          (p) => p.parameter === 'Sleep' || p.parameter === 'Stress'
+        );
         const bundle = getRecommendedBundle(plan);
         const allServiceEntries = plans.flatMap((p) =>
           p.services.map((s) => ({
@@ -1123,20 +1191,33 @@ export default function GymDashboard() {
                   <div className="gym-plan-hero-title">{bundle.title}</div>
                   <p className="gym-plan-hero-sub">{bundle.subtitle}</p>
 
-                  <div className="gym-plan-snapshot">
-                    {plans.map((p) => {
-                      const cat = p.parameter === 'BP' ? plan.bpCategory : p.parameter === 'BMI' ? plan.bmiCategory : plan.briCategory;
-                      return (
+                  {vitalPlans.length > 0 && (
+                    <div className={`gym-plan-snapshot cols-${vitalPlans.length}`}>
+                      {vitalPlans.map((p) => (
                         <div key={p.parameter} className="gym-plan-snap-cell">
                           <div className="gym-plan-snap-head">
                             <span>{p.parameter}</span>
-                            {cat && <SignalBadge category={cat} />}
+                            <SignalBadge category={p.category} />
                           </div>
                           <div className="gym-plan-snap-short">{p.short}</div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {lifestylePlans.length > 0 && (
+                    <div className={`gym-plan-snapshot cols-${lifestylePlans.length}`}>
+                      {lifestylePlans.map((p) => (
+                        <div key={p.parameter} className="gym-plan-snap-cell">
+                          <div className="gym-plan-snap-head">
+                            <span>{p.parameter}</span>
+                            <SignalBadge category={p.category} />
+                          </div>
+                          <div className="gym-plan-snap-short">{p.short}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="gym-pitch-box">
                     <span className="gym-pitch-label">Sales Tip</span>
@@ -1170,15 +1251,13 @@ export default function GymDashboard() {
 
                 {/* Service Groups */}
                 <div className="gym-service-groups">
-                  {plans.map((p) => {
-                    const cat = p.parameter === 'BP' ? plan.bpCategory : p.parameter === 'BMI' ? plan.bmiCategory : plan.briCategory;
-                    return (
+                  {plans.map((p) => (
                       <div key={p.parameter} className="gym-service-group">
                         <div className="gym-service-group-head">
                           <div className="gym-service-group-row">
                             <span className="gym-service-emoji">{p.icon}</span>
                             <span className="gym-service-group-title">{p.title}</span>
-                            {cat && <SignalBadge category={cat} />}
+                            <SignalBadge category={p.category} />
                           </div>
                           <div className="gym-service-group-sub">{p.summary}</div>
                           <div className="gym-service-pitch">
@@ -1228,8 +1307,7 @@ export default function GymDashboard() {
                           })}
                         </div>
                       </div>
-                    );
-                  })}
+                  ))}
                 </div>
 
                 {/* Precautions placed after value proposition, clearly highlighted when medical clearance advised */}

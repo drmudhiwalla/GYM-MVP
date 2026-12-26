@@ -20,10 +20,17 @@ const DEFAULT_SERVICES: GymServiceItem[] = [
 ];
 
 const QUICK_ADD_SUGGESTIONS = [
-  { name: 'Steam / Sauna', price: 1500 },
-  { name: 'Spa & Recovery', price: 2000 },
-  { name: 'Diet Plan', price: 1200 },
-  { name: 'Zumba / Yoga', price: 1000 },
+  { name: 'Weight Loss Program', price: 3000 },
+  { name: 'Diet Counselling', price: 1500 },
+  { name: 'CrossFit / Functional', price: 2500 },
+  { name: 'Zumba / Aerobics / Dance', price: 1200 },
+  { name: 'Power Yoga & Pilates', price: 1500 },
+  { name: 'Kickboxing / MMA', price: 2000 },
+  { name: 'Steam Bath & Chiller Shower', price: 1500 },
+  { name: 'Spa & Recovery Room', price: 2500 },
+  { name: 'Spin Bike / Tabata / Circuit', price: 1200 },
+  { name: 'BCA (Body Composition)', price: 500 },
+  { name: 'Special Population PT', price: 6000 },
 ];
 
 const CONVERSION_OPTIONS = [
@@ -258,13 +265,13 @@ export default function ProfitCalculator({ monthlyEnquiries }: ProfitCalculatorP
         </div>
       </div>
 
-      {/* Step 2: Add Your Services (PT, Spa, Sauna...) */}
+      {/* Step 2: Add Your Services (PT, CrossFit, Steam, Spa...) */}
       <div className="calc-card">
         <div className="calc-step-head">
           <span className="calc-step-num">2</span>
           <div>
             <div className="calc-step-title">Your Extra Services</div>
-            <div className="calc-step-sub">Add PT, Spa, Sauna &amp; prices you offer</div>
+            <div className="calc-step-sub">Add PT, Weight Loss, CrossFit, Steam/Spa, Diet &amp; prices you offer</div>
           </div>
         </div>
 
@@ -309,7 +316,7 @@ export default function ProfitCalculator({ monthlyEnquiries }: ProfitCalculatorP
           <input
             type="text"
             className="calc-add-name"
-            placeholder="Service name (e.g. Diet Plan)"
+            placeholder="Service name (e.g. CrossFit, BCA, Kickboxing)"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
