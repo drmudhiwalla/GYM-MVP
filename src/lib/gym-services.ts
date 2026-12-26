@@ -701,6 +701,136 @@ export function getDefaultSelectedKeys(plans: ParameterPlan[]): string[] {
     .filter((k): k is string => k !== null);
 }
 
+function joinNatural(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+export function buildCombinationSalesTip(s: MeasurementInput): string {
+  const bpRed = s.bpCategory === 'RED';
+  const underweight = s.bmiValue !== null && s.bmiValue < 18.5;
+  const redOffers: string[] = [];
+  const yellowOffers: string[] = [];
+  const greenUpsells: string[] = [];
+
+  if (bpRed) {
+    redOffers.push('Special Population Personal Training (BP-monitored)');
+    redOffers.push('Gentle Yoga, Pilates & Pranayama');
+
+    if (underweight) {
+      yellowOffers.push('High-Protein & Low-Sodium Diet Counselling + Monthly BCA');
+    } else if (s.bmiCategory === 'RED' || s.briCategory === 'RED') {
+      redOffers.push('Low-Impact Weight Loss + Low-Sodium Diet Counselling & BCA');
+    } else if (s.bmiCategory === 'YELLOW' || s.briCategory === 'YELLOW') {
+      yellowOffers.push('Low-Sodium Diet Counselling + Monthly BCA Scan');
+    } else {
+      redOffers.push('Low-Sodium Diet Counselling');
+    }
+
+    if (s.sleepCategory === 'RED' || s.stressCategory === 'RED') {
+      redOffers.push('Recovery Room & Guided Relaxation Coaching');
+    } else if (s.sleepCategory === 'YELLOW' || s.stressCategory === 'YELLOW') {
+      yellowOffers.push('Recovery Room & Breathwork Cooldown');
+    }
+
+    return `Offer Basic Gym Membership combined with ${joinNatural([...redOffers, ...yellowOffers])}.`;
+  }
+
+  let hasDietBca = false;
+  let hasSpaSteam = false;
+
+  // BMI
+  if (underweight) {
+    yellowOffers.push('Strength Training Personal Training (PT)');
+    yellowOffers.push('High-Protein Diet Counselling + Monthly BCA');
+    hasDietBca = true;
+  } else if (s.bmiCategory === 'RED') {
+    redOffers.push('Weight Loss Program + Personal Training (PT)');
+    redOffers.push('Diet Counselling & BCA Scan');
+    hasDietBca = true;
+  } else if (s.bmiCategory === 'YELLOW') {
+    yellowOffers.push('Weight Loss & Circuit Workouts');
+    yellowOffers.push('Diet Counselling + Monthly BCA');
+    hasDietBca = true;
+  }
+
+  // BRI (waist / abdominal fat)
+  if (s.briCategory === 'RED') {
+    redOffers.push(
+      s.bmiCategory === 'RED'
+        ? 'Functional & Pilates Core Training'
+        : 'Functional Core & Zone Fat-Loss Training'
+    );
+    if (!hasDietBca) {
+      redOffers.push('Diet Counselling & BCA Visceral-Fat Scan');
+      hasDietBca = true;
+    }
+  } else if (s.briCategory === 'YELLOW') {
+    yellowOffers.push('Functional Training, Tabata & Pilates Core');
+  }
+
+  // BP (moderate)
+  if (s.bpCategory === 'YELLOW') {
+    yellowOffers.push('Zone Spin-Bike Cardio & Power Yoga');
+  }
+
+  // Sleep
+  if (s.sleepCategory === 'RED') {
+    redOffers.push('Spa, Steam Bath & Recovery Room Package');
+    hasSpaSteam = true;
+  } else if (s.sleepCategory === 'YELLOW') {
+    yellowOffers.push('Steam Room & Hot-Cold / Chiller Shower Recovery');
+    hasSpaSteam = true;
+  }
+
+  // Stress
+  if (s.stressCategory === 'RED') {
+    redOffers.push('Power Yoga, Pilates & Zumba / Bollywood Dance');
+    if (!hasSpaSteam) {
+      redOffers.push('Spa & Steam Bath Recovery');
+      hasSpaSteam = true;
+    }
+  } else if (s.stressCategory === 'YELLOW') {
+    yellowOffers.push('Zumba / Bollywood Dance, Power Yoga, or Kickboxing Batches');
+  }
+
+  const priorityOffers = [...redOffers, ...yellowOffers];
+
+  if (priorityOffers.length === 0) {
+    const fitOffers: string[] = ['Strength Training & CrossFit / Functional Classes'];
+    if (s.stressCategory === 'GREEN') {
+      fitOffers.push('Zumba, Aerobics, or Kickboxing / MMA Batches');
+    } else if (s.briCategory === 'GREEN') {
+      fitOffers.push('Kickboxing / MMA or Tabata Conditioning');
+    }
+    if (s.sleepCategory === 'GREEN') {
+      fitOffers.push('Steam Bath, Chiller Shower & Recovery Room Access');
+    }
+    fitOffers.push('Quarterly BCA Scans');
+
+    return `Offer Basic Gym Membership combined with ${joinNatural(fitOffers)}.`;
+  }
+
+  if (priorityOffers.length <= 3) {
+    if (s.sleepCategory === 'GREEN' && !hasSpaSteam) {
+      greenUpsells.push('Steam / Chiller Shower Recovery');
+    }
+    if (s.stressCategory === 'GREEN') {
+      greenUpsells.push('Zumba & Kickboxing / MMA batches');
+    } else if (s.briCategory === 'GREEN' && !s.sleepCategory && !s.stressCategory && priorityOffers.length <= 2) {
+      greenUpsells.push('Functional Core Conditioning');
+    }
+  }
+
+  if (greenUpsells.length > 0) {
+    return `Offer Basic Gym Membership combined with ${joinNatural(priorityOffers)} — plus optional ${joinNatural(greenUpsells)}.`;
+  }
+
+  return `Offer Basic Gym Membership combined with ${joinNatural(priorityOffers)}.`;
+}
+
 export function getRecommendedBundle(s: MeasurementInput): RecommendedBundle {
   const cats = [s.bpCategory, s.bmiCategory, s.briCategory, s.sleepCategory ?? null, s.stressCategory ?? null];
   const redCount = cats.filter((c) => c === 'RED').length;
@@ -710,33 +840,30 @@ export function getRecommendedBundle(s: MeasurementInput): RecommendedBundle {
   const sleepOrStressRed = lifestyleRed > 0;
   const sleepOrStressYellow = s.sleepCategory === 'YELLOW' || s.stressCategory === 'YELLOW';
   const hasBothLifestyle = !!(s.sleepCategory && s.stressCategory);
+  const pitchTip = buildCombinationSalesTip(s);
 
   if (s.bpCategory === 'RED') {
     return {
-      title: 'Special Population Heart-Safe PT Plan',
+      title: 'Basic Membership + Special Population PT Plan',
       subtitle: sleepOrStressRed
-        ? 'Supervised Special Population PT paired with gentle Yoga/Pilates, Recovery Room, and Diet Counselling.'
-        : 'Supervised Special Population PT paired with gentle Yoga/Pranayama and Low-Sodium Diet Counselling.',
+        ? 'Basic Gym Membership paired with supervised Special Population PT, gentle Yoga/Pilates, Recovery Room, and Diet Counselling.'
+        : 'Basic Gym Membership paired with supervised Special Population PT, gentle Yoga/Pranayama, and Low-Sodium Diet Counselling.',
       tierLabel: 'High-Priority PT Fit',
       tierTone: 'pt',
-      pitchTip: sleepOrStressRed
-        ? 'Lead with safety + recovery: bundle Special Population Personal Training with Diet Counselling and calm Recovery Room / Yoga sessions.'
-        : 'Emphasize safety and supervision — members readily choose Special Population Personal Training when a coach monitors their BP & heart-rate zone.',
+      pitchTip,
       requiresMedicalClearance: true,
     };
   }
 
   if (underweight) {
     return {
-      title: 'Strength Training, Diet & BCA Mass-Gain Plan',
+      title: 'Basic Membership + Strength PT, Diet & BCA Plan',
       subtitle: sleepOrStressRed
-        ? '1-on-1 Strength Training PT, high-protein Diet Counselling, monthly BCA scans, and Spa/Recovery Room care.'
-        : '1-on-1 Strength Training PT backed by high-protein Diet Counselling and monthly BCA muscle tracking.',
+        ? 'Basic Gym Membership with 1-on-1 Strength Training PT, high-protein Diet Counselling, monthly BCA scans, and Spa/Recovery Room care.'
+        : 'Basic Gym Membership with 1-on-1 Strength Training PT, high-protein Diet Counselling, and monthly BCA muscle tracking.',
       tierLabel: redCount > 0 ? 'High-Priority PT Fit' : 'Guided Upgrade Fit',
       tierTone: redCount > 0 ? 'pt' : 'upgrade',
-      pitchTip: sleepOrStressRed
-        ? 'Muscle grows during rest — bundle Strength PT, Diet Counselling, BCA tracking, and Recovery Room / Steam access.'
-        : 'Pitch Strength PT + Diet Counselling + monthly BCA scan together so they see pure lean-muscle gain on paper.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
@@ -744,49 +871,47 @@ export function getRecommendedBundle(s: MeasurementInput): RecommendedBundle {
   if (s.bmiCategory === 'RED' || s.briCategory === 'RED') {
     return {
       title: sleepOrStressRed
-        ? 'Weight Loss, PT, BCA & Recovery Reset'
-        : 'Weight Loss Program + PT & Diet Counselling',
+        ? 'Basic Membership + Weight Loss, PT & Recovery Bundle'
+        : 'Basic Membership + Weight Loss, PT & Diet Bundle',
       subtitle: sleepOrStressRed
-        ? 'Weight Loss Program, Functional/Circuit training, Diet Counselling, BCA scans, and Steam/Spa recovery.'
-        : 'Personal Training, Functional & Circuit Workouts, Diet Counselling, and fortnightly BCA fat-loss scans.',
+        ? 'Basic Gym Membership with Weight Loss Program, Functional/Circuit training, Diet Counselling, BCA scans, and Steam/Spa recovery.'
+        : 'Basic Gym Membership with Personal Training, Functional & Circuit Workouts, Diet Counselling, and fortnightly BCA scans.',
       tierLabel: 'High-Priority PT Fit',
       tierTone: 'pt',
-      pitchTip: sleepOrStressRed
-        ? 'Poor sleep and high stress slow fat loss — bundle Personal Training + Diet Counselling with Steam Bath / Spa & Power Yoga recovery.'
-        : 'Pitch results + accountability: pair Personal Training, Diet Counselling, and BCA scans instead of selling General Training alone.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
 
   if (lifestyleRed >= 2) {
     return {
-      title: 'Power Yoga, Spa & Recovery Room Program',
-      subtitle: 'Power Yoga & Pilates, Steam Bath / Hot-Cold Shower, Spa & Recovery Room sessions, and Zone Training.',
+      title: 'Basic Membership + Power Yoga, Spa & Recovery Bundle',
+      subtitle: 'Basic Gym Membership paired with Power Yoga & Pilates, Steam Bath / Hot-Cold Shower, and Spa & Recovery Room sessions.',
       tierLabel: 'High-Priority Wellness Fit',
       tierTone: 'pt',
-      pitchTip: 'Position your Recovery Room, Steam Bath, Spa, and Power Yoga batches as their complete sleep & stress solution.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
 
   if (s.sleepCategory === 'RED') {
     return {
-      title: 'Fitness + Spa, Steam & Recovery Room Plan',
-      subtitle: 'Balanced floor training paired with Recovery Room, Steam Bath, Hot-Cold Shower, and evening Yoga/Pilates.',
+      title: 'Basic Membership + Spa, Steam & Recovery Room Plan',
+      subtitle: 'Basic Gym Membership paired with Recovery Room, Steam Bath, Hot-Cold Shower, and evening Yoga/Pilates.',
       tierLabel: 'Guided Upgrade Fit',
       tierTone: 'upgrade',
-      pitchTip: 'Upsell your Steam Bath, Spa & Recovery Room add-on — members with poor sleep love recovery amenities that help them rest deeper.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
 
   if (s.stressCategory === 'RED') {
     return {
-      title: 'Power Yoga, Spa & Group Stress-Reset Plan',
-      subtitle: 'Power Yoga & Pilates, Steam/Spa recovery, and mood-lifting Zumba / Bollywood Dance or Zone Cardio.',
+      title: 'Basic Membership + Power Yoga, Spa & Group Reset',
+      subtitle: 'Basic Gym Membership paired with Power Yoga & Pilates, Steam/Spa recovery, and Zumba / Bollywood Dance batches.',
       tierLabel: 'Guided Upgrade Fit',
       tierTone: 'upgrade',
-      pitchTip: 'Frame Power Yoga, Zumba/Bollywood Dance, and Steam/Spa access as their daily after-work mental reset.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
@@ -794,37 +919,37 @@ export function getRecommendedBundle(s: MeasurementInput): RecommendedBundle {
   if (yellowCount >= 2) {
     return {
       title: sleepOrStressYellow
-        ? 'Functional, Diet, Yoga & Steam Recovery Plan'
-        : 'Weight Loss, Functional & Diet Counselling Plan',
+        ? 'Basic Membership + Functional, Diet & Steam Recovery'
+        : 'Basic Membership + Weight Loss, Functional & Diet Plan',
       subtitle: sleepOrStressYellow
-        ? 'Circuit & Functional Training, Spin Bikes, Diet Counselling + BCA, and Yoga / Steam Room recovery.'
-        : 'Cardio & Weight Training, Functional/Circuit Workouts, Spin Bikes, and Diet Counselling + monthly BCA.',
+        ? 'Basic Gym Membership with Circuit & Functional Training, Spin Bikes, Diet Counselling + BCA, and Yoga / Steam recovery.'
+        : 'Basic Gym Membership with Functional/Circuit Workouts, Spin Bikes, and Diet Counselling + monthly BCA.',
       tierLabel: 'Guided Upgrade Fit',
       tierTone: 'upgrade',
-      pitchTip: 'Bundle General Membership with one high-value add-on: Diet Counselling + BCA, Functional/Circuit batches, or Steam & Yoga.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
 
   if (yellowCount === 1 || redCount === 1) {
     return {
-      title: 'General Training + Targeted Specialty Upgrade',
-      subtitle: 'Cardio & Weight Training membership boosted with one focused program (Diet + BCA, Yoga, Functional, or Steam/Spa).',
+      title: 'Basic Membership + Targeted Specialty Upgrade',
+      subtitle: 'Basic Gym Membership boosted with focused coaching matched to their screening results.',
       tierLabel: 'Guided Upgrade Fit',
       tierTone: 'upgrade',
-      pitchTip: 'Keep the pitch simple: core Cardio & Weight membership plus the single specialty add-on highlighted above.',
+      pitchTip,
       requiresMedicalClearance: false,
     };
   }
 
   return {
-    title: 'Strength, CrossFit & Athletic Performance Plan',
+    title: 'Basic Membership + CrossFit, Combat & Recovery Pack',
     subtitle: hasBothLifestyle
-      ? 'Full Cardio & Weight floor, CrossFit/Tabata/MMA batches, Chiller Shower & Steam recovery, plus Lounge & Wi-Fi.'
-      : 'Full Cardio & Weight floor paired with Strength Training, CrossFit/Functional classes, Kickboxing/MMA, and BCA.',
+      ? 'Basic Gym Membership paired with CrossFit/Tabata/MMA batches, Chiller Shower & Steam recovery, and BCA tracking.'
+      : 'Basic Gym Membership paired with Strength Training, CrossFit/Functional classes, Kickboxing/MMA, and BCA scans.',
     tierLabel: 'Core + Performance Fit',
     tierTone: 'core',
-    pitchTip: 'Ideal candidate for quarterly/annual membership plus CrossFit, Kickboxing/MMA, Hardcore Strength, or Chiller Shower/Steam packs.',
+    pitchTip,
     requiresMedicalClearance: false,
   };
 }
@@ -834,7 +959,13 @@ export function buildPlanWhatsAppText(
   bundle: RecommendedBundle,
   selected: { name: string; frequency: string; duration: string }[]
 ): string {
-  const lines = selected.map((s) => `• ${s.name} (${s.frequency}, ${s.duration})`);
+  const hasBaseMembership = selected.some((s) =>
+    s.name.toLowerCase().includes('general training')
+  );
+  const lines = [
+    ...(hasBaseMembership ? [] : ['• Basic Gym Membership (Cardio & Weight Floor Access)']),
+    ...selected.map((s) => `• ${s.name} (${s.frequency}, ${s.duration})`),
+  ];
   return [
     `Hi ${memberName}! Based on your complete screening, we prepared your personalized *${bundle.title}*:`,
     '',

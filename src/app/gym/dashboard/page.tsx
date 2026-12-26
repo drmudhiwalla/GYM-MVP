@@ -18,8 +18,6 @@ import {
   getSleepPlan,
   getStressPlan,
   getAllPlans,
-  getServiceKey,
-  getDefaultSelectedKeys,
   getRecommendedBundle,
   buildPlanWhatsAppText,
   ParameterPlan,
@@ -90,11 +88,13 @@ function getWhatsAppFollowUpUrl(m: Pick<Member, 'name' | 'whatsappNumber'>): str
   return `https://wa.me/${normalizePhone(m.whatsappNumber)}?text=${text}`;
 }
 
-function SignalBadge({ category }: { category: Category }) {
+function SignalBadge({ category, label }: { category: Category; label?: string }) {
   return (
-    <span className={`param-badge ${category} gym-signal-badge`}>
-      <span className={`gym-signal-dot ${category}`} aria-hidden="true" />
-      {category}
+    <span
+      className={`param-badge ${category} gym-signal-badge`}
+      title={label ? `${label}: ${category}` : undefined}
+    >
+      {label ?? category}
     </span>
   );
 }
@@ -112,7 +112,6 @@ export default function GymDashboard() {
   const [measure, setMeasure] = useState<Member | null>(null);
   const [measureMode, setMeasureMode] = useState<'body' | 'bp'>('body');
   const [plan, setPlan] = useState<Member | null>(null);
-  const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [bpSys, setBpSys] = useState('');
   const [bpDia, setBpDia] = useState('');
   const [height, setHeight] = useState('');
@@ -212,13 +211,6 @@ export default function GymDashboard() {
 
   const openPlan = (m: Member) => {
     setPlan(m);
-    setSelectedServices(getDefaultSelectedKeys(getAllPlans(m)));
-  };
-
-  const toggleServiceKey = (key: string) => {
-    setSelectedServices((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
   };
 
   const handleCopyRegLink = async () => {
@@ -682,7 +674,6 @@ export default function GymDashboard() {
                               <span className="gym-td-muted">{formatDate(m.createdAt)}</span>
                               {bodyDone ? (
                                 <span className="gym-status-pill done">
-                                  <span className="gym-status-dot" aria-hidden="true" />
                                   Recorded
                                 </span>
                               ) : (
@@ -820,7 +811,6 @@ export default function GymDashboard() {
                           <div className="gym-mc-meta">
                             <span>{formatShortDate(m.createdAt)}</span>
                             <span className={`gym-meta-status ${allDone || measured ? 'done' : bpWaiting ? 'info' : 'pending'}`}>
-                              <span className="gym-status-dot" aria-hidden="true" />
                               {allDone ? 'Complete' : measured ? 'Measured' : bpWaiting ? 'BP Pending' : 'Pending'}
                             </span>
                           </div>
@@ -842,37 +832,51 @@ export default function GymDashboard() {
 
                       {(bodyDone || lifestyleDone) ? (
                         <div className="gym-stats-panel">
-                          <div className="gym-vitals-strip">
+                          <div className="gym-metric-list">
                             {metrics.map((c) => (
-                              <div key={c.name} className="gym-vital-box">
-                                <span className="gym-mini-label">{c.name}</span>
+                              <div key={c.name} className="gym-metric-row">
                                 {c.cat ? (
-                                  <SignalBadge category={c.cat} />
-                                ) : c.name === 'BP' && bpWaiting ? (
-                                  <span className="gym-status-pill info">Pending</span>
-                                ) : (
-                                  <span className="gym-dash-empty">—</span>
-                                )}
-                                {c.plan && (
-                                  <span className="gym-plan-chip">{c.plan.short}</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                          <div className="gym-lifestyle-strip">
-                            {lifestyleMetrics.map((c) => (
-                              <div key={c.name} className="gym-lifestyle-box">
-                                <span className="gym-mini-label">{c.name}</span>
-                                {c.cat && c.plan ? (
                                   <>
-                                    <SignalBadge category={c.cat} />
-                                    <span className="gym-plan-chip">{c.plan.short}</span>
+                                    <SignalBadge category={c.cat} label={c.name} />
+                                    {c.plan && (
+                                      <span className="gym-metric-service">{c.plan.short}</span>
+                                    )}
                                   </>
                                 ) : (
-                                  <span className="gym-status-pill waiting">Awaiting</span>
+                                  <>
+                                    <span className="gym-metric-neutral-badge">{c.name}</span>
+                                    {c.name === 'BP' && bpWaiting ? (
+                                      <span className="gym-status-pill info">BP Pending</span>
+                                    ) : (
+                                      <span className="gym-dash-empty">—</span>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             ))}
+
+                            {!m.sleepCategory && !m.stressCategory ? (
+                              <div className="gym-metric-row awaiting-combined">
+                                <span className="gym-metric-awaiting-label">Sleep &amp; Stress</span>
+                                <span className="gym-status-pill waiting">Awaiting</span>
+                              </div>
+                            ) : (
+                              lifestyleMetrics.map((c) => (
+                                <div key={c.name} className="gym-metric-row">
+                                  {c.cat && c.plan ? (
+                                    <>
+                                      <SignalBadge category={c.cat} label={c.name} />
+                                      <span className="gym-metric-service">{c.plan.short}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="gym-metric-neutral-badge">{c.name}</span>
+                                      <span className="gym-status-pill waiting">Awaiting</span>
+                                    </>
+                                  )}
+                                </div>
+                              ))
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -1095,21 +1099,12 @@ export default function GymDashboard() {
                     <div className="gym-preview-title">Status Preview</div>
                     <div className="gym-preview-grid">
                       {hasBpPreview && (
-                        <div className="gym-preview-chip">
-                          <span>BP</span>
-                          <SignalBadge category={classifyBP(sysVal, diaVal)} />
-                        </div>
+                        <SignalBadge category={classifyBP(sysVal, diaVal)} label="BP" />
                       )}
                       {hasBodyPreview && (
                         <>
-                          <div className="gym-preview-chip">
-                            <span>BMI</span>
-                            <SignalBadge category={classifyBMI(hVal, wVal).category} />
-                          </div>
-                          <div className="gym-preview-chip">
-                            <span>BRI</span>
-                            <SignalBadge category={calculateBRI(wcVal, hVal).category} />
-                          </div>
+                          <SignalBadge category={classifyBMI(hVal, wVal).category} label="BMI" />
+                          <SignalBadge category={calculateBRI(wcVal, hVal).category} label="BRI" />
                         </>
                       )}
                     </div>
@@ -1146,21 +1141,11 @@ export default function GymDashboard() {
           (p) => p.parameter === 'Sleep' || p.parameter === 'Stress'
         );
         const bundle = getRecommendedBundle(plan);
-        const allServiceEntries = plans.flatMap((p) =>
-          p.services.map((s) => ({
-            key: getServiceKey(p.parameter, s.name),
-            service: s,
-          }))
-        );
-        const allKeys = allServiceEntries.map((e) => e.key);
-        const pickedServices = allServiceEntries
-          .filter((e) => selectedServices.includes(e.key))
-          .map((e) => e.service);
-        const precautions = plans.flatMap((p) =>
-          p.precautions.map((text) => ({ key: `${p.parameter}-${text}`, text }))
-        );
+        const recommendedServices = plans
+          .map((p) => p.services[0])
+          .filter((s): s is NonNullable<typeof s> => Boolean(s));
         const planWaUrl = `https://wa.me/${normalizePhone(plan.whatsappNumber)}?text=${encodeURIComponent(
-          buildPlanWhatsAppText(plan.name, bundle, pickedServices)
+          buildPlanWhatsAppText(plan.name, bundle, recommendedServices)
         )}`;
 
         return (
@@ -1168,7 +1153,7 @@ export default function GymDashboard() {
             className="dash-modal-overlay"
             onClick={(e) => { if (e.target === e.currentTarget) setPlan(null); }}
           >
-            <div className="dash-modal-card wide gym-sheet-card">
+            <div className="dash-modal-card plan-compact gym-sheet-card">
               <div className="gym-sheet-handle mobile-only" aria-hidden="true" />
               <div className="gym-sheet-header">
                 <div className="gym-sheet-head-copy">
@@ -1181,7 +1166,7 @@ export default function GymDashboard() {
               </div>
 
               <div className="gym-sheet-body">
-                {/* Personalized Plan Hero */}
+                {/* Personalized Overall Plan */}
                 <div className={`gym-plan-hero tone-${bundle.tierTone}`}>
                   <div className="gym-plan-hero-top">
                     <span className={`gym-opportunity-pill tone-${bundle.tierTone}`}>
@@ -1189,16 +1174,12 @@ export default function GymDashboard() {
                     </span>
                   </div>
                   <div className="gym-plan-hero-title">{bundle.title}</div>
-                  <p className="gym-plan-hero-sub">{bundle.subtitle}</p>
 
                   {vitalPlans.length > 0 && (
                     <div className={`gym-plan-snapshot cols-${vitalPlans.length}`}>
                       {vitalPlans.map((p) => (
                         <div key={p.parameter} className="gym-plan-snap-cell">
-                          <div className="gym-plan-snap-head">
-                            <span>{p.parameter}</span>
-                            <SignalBadge category={p.category} />
-                          </div>
+                          <SignalBadge category={p.category} label={p.parameter} />
                           <div className="gym-plan-snap-short">{p.short}</div>
                         </div>
                       ))}
@@ -1209,10 +1190,7 @@ export default function GymDashboard() {
                     <div className={`gym-plan-snapshot cols-${lifestylePlans.length}`}>
                       {lifestylePlans.map((p) => (
                         <div key={p.parameter} className="gym-plan-snap-cell">
-                          <div className="gym-plan-snap-head">
-                            <span>{p.parameter}</span>
-                            <SignalBadge category={p.category} />
-                          </div>
+                          <SignalBadge category={p.category} label={p.parameter} />
                           <div className="gym-plan-snap-short">{p.short}</div>
                         </div>
                       ))}
@@ -1224,152 +1202,44 @@ export default function GymDashboard() {
                     <span className="gym-pitch-text">{bundle.pitchTip}</span>
                   </div>
                 </div>
-
-                {/* Package Builder Controls */}
-                <div className="gym-builder-bar">
-                  <div className="gym-builder-title">
-                    <span>Build proposal</span>
-                    <span className="gym-builder-count">{pickedServices.length} selected</span>
-                  </div>
-                  <div className="gym-builder-actions">
-                    <button
-                      type="button"
-                      className="gym-text-btn"
-                      onClick={() => setSelectedServices(allKeys)}
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      className="gym-text-btn"
-                      onClick={() => setSelectedServices(getDefaultSelectedKeys(plans))}
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-
-                {/* Service Groups */}
-                <div className="gym-service-groups">
-                  {plans.map((p) => (
-                      <div key={p.parameter} className="gym-service-group">
-                        <div className="gym-service-group-head">
-                          <div className="gym-service-group-row">
-                            <span className="gym-service-emoji">{p.icon}</span>
-                            <span className="gym-service-group-title">{p.title}</span>
-                            <SignalBadge category={p.category} />
-                          </div>
-                          <div className="gym-service-group-sub">{p.summary}</div>
-                          <div className="gym-service-pitch">
-                            <strong>Say:</strong> &ldquo;{p.pitchLine}&rdquo;
-                          </div>
-                        </div>
-                        <div className="gym-service-list">
-                          {p.services.map((s) => {
-                            const key = getServiceKey(p.parameter, s.name);
-                            const selected = selectedServices.includes(key);
-                            return (
-                              <button
-                                key={s.name}
-                                type="button"
-                                className={`gym-service-card ${selected ? 'selected' : ''}`}
-                                onClick={() => toggleServiceKey(key)}
-                                aria-pressed={selected}
-                              >
-                                <span className="gym-service-item-icon">{s.icon}</span>
-                                <div className="gym-service-item-body">
-                                  <div className="gym-service-name-row">
-                                    <span className="gym-service-item-name">{s.name}</span>
-                                    {s.tier && (
-                                      <span className={`gym-tier-badge ${s.tier.toLowerCase()}`}>
-                                        {s.tier}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="gym-service-item-desc">{s.description}</div>
-                                  <div className="gym-service-tags">
-                                    <span className="gym-stag blue">{s.frequency}</span>
-                                    <span className="gym-stag green">{s.duration}</span>
-                                  </div>
-                                  <ul className="gym-service-includes">
-                                    {s.includes.map((inc) => <li key={inc}>{inc}</li>)}
-                                  </ul>
-                                </div>
-                                <span className={`gym-check-circle ${selected ? 'checked' : ''}`} aria-hidden="true">
-                                  {selected && (
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                      <polyline points="20 6 9 17 4 12" />
-                                    </svg>
-                                  )}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                  ))}
-                </div>
-
-                {/* Precautions placed after value proposition, clearly highlighted when medical clearance advised */}
-                {precautions.length > 0 && (
-                  <div className={`gym-precaution-box ${bundle.requiresMedicalClearance ? 'urgent' : ''}`}>
-                    <div className="gym-precaution-title">
-                      {bundle.requiresMedicalClearance ? 'Important Safety Notes' : 'Coach Notes & Precautions'}
-                    </div>
-                    <ul>
-                      {precautions.map((item) => (
-                        <li key={item.key}>{item.text}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
               </div>
 
               <div className="gym-sheet-footer">
                 <button type="button" className="gym-btn secondary" onClick={() => setPlan(null)}>
                   Close
                 </button>
-                {pickedServices.length > 0 ? (
-                  <a
-                    href={planWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="gym-btn whatsapp-solid grow"
-                    onClick={() => {
-                      fetch('/api/proposals', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        keepalive: true,
-                        body: JSON.stringify({
-                          screeningId: plan.screeningId,
-                          bundleTitle: bundle.title,
-                          tierLabel: bundle.tierLabel,
-                          tierTone: bundle.tierTone,
-                          selectedServices: pickedServices.map((s) => ({
-                            name: s.name,
-                            tier: s.tier ?? 'Core',
-                            frequency: s.frequency,
-                            duration: s.duration,
-                          })),
-                          sentVia: 'whatsapp_link',
-                        }),
-                      }).catch(() => {});
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                    </svg>
-                    Send Plan ({pickedServices.length})
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    className="gym-btn whatsapp-solid grow"
-                    onClick={() => showToast('Select at least 1 service to send.', 'info')}
-                  >
-                    Send Plan on WhatsApp
-                  </button>
-                )}
+                <a
+                  href={planWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gym-btn whatsapp-solid grow"
+                  onClick={() => {
+                    if (recommendedServices.length === 0) return;
+                    fetch('/api/proposals', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      keepalive: true,
+                      body: JSON.stringify({
+                        screeningId: plan.screeningId,
+                        bundleTitle: bundle.title,
+                        tierLabel: bundle.tierLabel,
+                        tierTone: bundle.tierTone,
+                        selectedServices: recommendedServices.map((s) => ({
+                          name: s.name,
+                          tier: s.tier ?? 'Core',
+                          frequency: s.frequency,
+                          duration: s.duration,
+                        })),
+                        sentVia: 'whatsapp_link',
+                      }),
+                    }).catch(() => {});
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                  </svg>
+                  Send Plan on WhatsApp
+                </a>
               </div>
             </div>
           </div>
